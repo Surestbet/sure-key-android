@@ -60,7 +60,7 @@ class TrieSuggestionProvider(
         }
     }
 
-    /** Returns a correction only for an unknown word with an available candidate. */
+    fun decodeGlide(points: List<Pair<Float, Float>>, callback: (String?) -> Unit) {\n        SpatialGlideDecoder(dictionary, QwertyKeyMap).onGesture(points, callback)\n    }\n\n    /** Returns a correction only for an unknown word with an available candidate. */
     fun pickAutoCommit(typedWord: String, candidates: List<String>): String? {
         if (typedWord.length < 2 || candidates.isEmpty()) return null
         if (dictionary.containsExact(typedWord)) return null

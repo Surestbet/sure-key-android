@@ -2,6 +2,14 @@ package com.surex.surekey
 
 import android.content.Context
 import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import androidx.core.content.FileProvider
+import androidx.core.view.inputmethod.EditorInfoCompat
+import androidx.core.view.inputmethod.InputConnectionCompat
+import androidx.core.view.inputmethod.InputContentInfoCompat
 import android.graphics.Color
 import android.inputmethodservice.InputMethodService
 import android.os.SystemClock
@@ -27,12 +35,14 @@ class GboardCloneImeService : InputMethodService() {
     private var lastLetterTime = 0L
     private var passwordField = false
     private var suggestionRequest = 0
+    private var emojiPanel: EmojiGifPanelView? = null
+    private var voiceController: VoiceDictationController? = null
 
     override fun onCreate() {
         super.onCreate()
         serviceScope.launch {
             val provider = withContext(Dispatchers.IO) {
-                TrieSuggestionProvider.fromAsset(this@GboardCloneImeService, "words_en.txt")
+                TrieSuggestionProvider.fromAsset(applicationContext, "words_en.txt")
             }
             suggestionProvider = provider
             refreshSuggestions()
@@ -41,7 +51,8 @@ class GboardCloneImeService : InputMethodService() {
 
     override fun onCreateInputView(): View {
         val prefs = getSharedPreferences("surekey", Context.MODE_PRIVATE)
-        return GboardCloneKeyboardView(
+        val root = FrameLayout(this)
+        val keyboard = GboardCloneKeyboardView(
             this,
             commit = { value -> handleKeyText(value) },
             action = { action ->
@@ -54,11 +65,14 @@ class GboardCloneImeService : InputMethodService() {
                     item.startsWith("SUGGEST:") -> applySuggestion(item.removePrefix("SUGGEST:"))
                     item == "⚙" -> startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     item == "▤" -> pasteClipboard()
-                    item == "☻" -> Toast.makeText(this, "Emoji panel is being added", Toast.LENGTH_SHORT).show()
+                    item == "☻" -> toggleEmojiPanel()
+                    item == "🎙" -> startVoiceDictation()
+                    item.startsWith("GLIDE:") -> commitGlide(item.removePrefix("GLIDE:"))
                 }
             },
             cursor = { delta -> moveCursor(delta) },
-            delete = { whole -> delete(whole) }
+            delete = { whole -> delete(whole) },
+            glide = { points, done -> suggestionProvider?.decodeGlide(points, done) ?: done(null) }
         ).also {
             board = it
             refreshSuggestions()
@@ -68,6 +82,10 @@ class GboardCloneImeService : InputMethodService() {
             catch (_: Exception) { Color.rgb(103, 80, 164) }
             it.language = prefs.getString("keyboard_language", "EN") ?: "EN"
         }
+        root.addView(keyboard, FrameLayout.LayoutParams(-1,-1))
+        emojiPanel=EmojiGifPanelView(this,onEmojiSelected={emoji->currentInputConnection?.commitText(emoji,1)},onGifSelected={item->insertGif(item)},onClose={emojiPanel?.visibility=View.GONE;board?.visibility=View.VISIBLE},gifRepository=GifRepository.HttpApi(BuildConfig.GIF_API_KEY)).apply{visibility=View.GONE}
+        root.addView(emojiPanel,FrameLayout.LayoutParams(-1,-1))
+        return root
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
@@ -102,6 +120,7 @@ class GboardCloneImeService : InputMethodService() {
         }
         board?.invalidate()
         if (!passwordField) refreshSuggestions()
+        voiceController?.stop()
     }
 
     private fun handleKeyText(value: String) {
@@ -242,6 +261,13 @@ class GboardCloneImeService : InputMethodService() {
         refreshSuggestions()
     }
 
+    private fun toggleEmojiPanel(){val panel=emojiPanel?:return;panel.visibility=if(panel.visibility==View.VISIBLE)View.GONE else View.VISIBLE;board?.visibility=if(panel.visibility==View.VISIBLE)View.GONE else View.VISIBLE}
+    private fun commitGlide(word:String){if(passwordField||word.isBlank())return;val ic=currentInputConnection?:return;val before=ic.getTextBeforeCursor(1,0)?.toString().orEmpty();val prefix=if(before.lastOrNull()?.isLetterOrDigit()==true)" " else "";ic.commitText(prefix+word+" ",1);suggestionProvider?.learnWord(word,lastCommittedWord);lastCommittedWord=word;composingBuffer.clear();currentSuggestions=listOf(word);board?.setSuggestions(currentSuggestions)}
+    private fun startVoiceDictation(){if(passwordField)return;if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){VoicePermissionResult.callback={startVoiceDictation()};startActivity(Intent(this,VoicePermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));return};if(!android.speech.SpeechRecognizer.isRecognitionAvailable(this)){(getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker();return};voiceController?.stop();voiceController=VoiceDictationController(this,{text->currentInputConnection?.setComposingText(text,1)},{text->currentInputConnection?.commitText(text,1);refreshSuggestions()},{listening->board?.setListening(listening)});voiceController?.start()}
+    private fun insertGif(item:GifItem){val editor=currentInputEditorInfo?:return;val ic=currentInputConnection?:return;val supported=EditorInfoCompat.getContentMimeTypes(editor).any{it=="image/gif"||it=="image/*"};if(!supported){Toast.makeText(this,"This app does not accept GIF images.",Toast.LENGTH_LONG).show();return};serviceScope.launch{val file=runCatching{GifRepository.HttpApi(BuildConfig.GIF_API_KEY).download(this@GboardCloneImeService,item)}.getOrNull()?:return@launch;val uri=FileProvider.getUriForFile(this@GboardCloneImeService,"$packageName.fileprovider",file);val info=InputContentInfoCompat(uri,android.content.ClipDescription(item.title.ifBlank{"GIF"},arrayOf("image/gif")),null);InputConnectionCompat.commitContent(ic,editor,info,InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,null)}}
+
+    override fun onFinishInputView(finishingInput:Boolean){voiceController?.stop();super.onFinishInputView(finishingInput)}
+
     override fun onFinishInput() {
         suggestionRequest++
         composingBuffer.clear()
@@ -250,6 +276,7 @@ class GboardCloneImeService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        voiceController?.stop()
         serviceScope.cancel()
         super.onDestroy()
     }
