@@ -4,6 +4,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.content.res.ColorStateList
+import android.graphics.drawable.RippleDrawable
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
@@ -59,31 +61,57 @@ class SureKeyService : InputMethodService() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
-    private fun makeKey(label: String, weight: Float = 1f, heightDp: Int = keyHeightDp, special: Boolean = false, action: () -> Unit): Button {
-        val fg = if (dark) Color.WHITE else 0xFF172033.toInt()
+    private fun makeKey(
+        label: String,
+        weight: Float = 1f,
+        heightDp: Int = keyHeightDp,
+        special: Boolean = false,
+        active: Boolean = false,
+        action: () -> Unit
+    ): Button {
+        val foreground = if (dark) Color.WHITE else 0xFF20232B.toInt()
+        val normalColor = when {
+            active -> 0xFF0A84FF.toInt()
+            special && dark -> 0xFF55565D.toInt()
+            special -> 0xFFAEB5C0.toInt()
+            dark -> 0xFF3B3C43.toInt()
+            else -> Color.WHITE
+        }
+        val pressedColor = if (dark) 0xFF777982.toInt() else 0xFFDCE8F8.toInt()
+        val keyShape = GradientDrawable().apply {
+            cornerRadius = dp(8).toFloat()
+            setColor(normalColor)
+        }
         return Button(this).apply {
             text = label
-            textSize = if (label.length > 4) 12f else keyTextSize
-            setTextColor(fg)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            textSize = when {
+                label.length > 5 -> 11f
+                label.length > 2 -> 14f
+                else -> keyTextSize
+            }
+            setTextColor(if (active) Color.WHITE else foreground)
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             isAllCaps = false
-            minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
             stateListAnimator = null
             setPadding(dp(1), 0, dp(1), 0)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(9).toFloat()
-                setColor(when {
-                    special && dark -> 0xFF40516D.toInt()
-                    special -> 0xFFCBD5E1.toInt()
-                    dark -> 0xFF293950.toInt()
-                    else -> Color.WHITE
-                })
-                setStroke(dp(1), if (dark) 0xFF34445D.toInt() else 0xFFD4DCE7.toInt())
+            background = RippleDrawable(
+                ColorStateList.valueOf(pressedColor),
+                keyShape,
+                null
+            )
+            isHapticFeedbackEnabled = true
+            soundEffectsEnabled = false
+            setOnClickListener {
+                performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                action()
             }
-            setOnClickListener { action() }
             layoutParams = LinearLayout.LayoutParams(0, dp(heightDp), weight).apply {
-                val margin = dp(2)
-                setMargins(margin, dp(2), margin, dp(2))
+                val horizontal = dp(2)
+                setMargins(horizontal, dp(3), horizontal, dp(3))
             }
         }
     }
@@ -98,7 +126,13 @@ class SureKeyService : InputMethodService() {
     private fun addRow(labels: List<Pair<String, Float>>, height: Int = keyHeightDp) {
         val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         labels.forEach { (label, weight) ->
-            line.addView(makeKey(label, weight, height, label in listOf("⇧", "⌫", "?123", "ABC", "↵"),) { handleKey(label) })
+            val isShift = label == "⇧"
+            val shiftActive = isShift && (shiftOn || capsLock)
+            line.addView(makeKey(
+                label, weight, height,
+                special = label in listOf("⇧", "⌫", "?123", "ABC", "↵"),
+                active = shiftActive
+            ) { handleKey(label) })
         }
         root?.addView(line)
     }
@@ -130,9 +164,14 @@ class SureKeyService : InputMethodService() {
     private fun handleKey(value: String) {
         when (value) {
             "⇧" -> {
-                if (shiftOn && capsLock) { capsLock = false; shiftOn = false }
-                else if (shiftOn) { capsLock = true; shiftOn = true }
-                else shiftOn = true
+                if (capsLock) {
+                    capsLock = false
+                    shiftOn = false
+                } else if (shiftOn) {
+                    capsLock = true
+                } else {
+                    shiftOn = true
+                }
                 rebuildKeyboard()
             }
             "⌫" -> {
@@ -253,5 +292,6 @@ class SureKeyService : InputMethodService() {
         shiftOn = false
         capsLock = false
         symbols = false
+        if (root != null) rebuildKeyboard()
     }
 }
