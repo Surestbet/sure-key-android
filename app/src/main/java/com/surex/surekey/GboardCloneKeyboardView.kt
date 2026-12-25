@@ -1,0 +1,135 @@
+package com.surex.surekey
+
+import android.content.Context
+import android.graphics.*
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.*
+import android.widget.PopupWindow
+import kotlin.math.*
+
+class GboardCloneKeyboardView(ctx:Context,
+ private val commit:(String)->Unit,
+ private val action:(String)->Unit,
+ private val toolbar:(String)->Unit,
+ private val cursor:(Int)->Unit,
+ private val delete:(Boolean)->Unit
+):View(ctx) {
+ var mode=KeyboardMode.LETTERS; set(v){field=v;invalidate()}
+ var shifted=false; set(v){field=v;invalidate()}
+ var capsLocked=false; set(v){field=v;invalidate()}
+ var showKeyBorders=true; set(v){field=v;invalidate()}
+ var dark=true; set(v){field=v;invalidate()}
+ var accent=Color.rgb(103,80,164); set(v){field=v;invalidate()}
+ var language="EN"; var enterLabel="↵"
+ private data class Hit(val key:KeySpec,val rect:RectF)
+ private val hits= mutableListOf<Hit>()
+ private val pointers=mutableMapOf<Int,Hit>()
+ private val p=Paint(Paint.ANTI_ALIAS_FLAG)
+ private val handler=Handler(Looper.getMainLooper())
+ private var activeLong:Hit?=null
+ private var popup:PopupWindow?=null
+ private var accentIndex=0
+ private var deleteHeld=false
+ private var spaceX=0f
+ private var spaceDrag=false
+ private var shiftTap=0L
+ private var spaceTap=0L
+ private val deleteTask=object:Runnable{override fun run(){if(deleteHeld){delete(false);handler.postDelayed(this,50)}}}
+ private val longTask=Runnable{showAccents()}
+ private fun dp(v:Float)=v*resources.displayMetrics.density
+ private val bg get()=if(dark) Color.rgb(30,31,36) else Color.rgb(241,243,248)
+ private val normal get()=if(dark) Color.rgb(65,66,73) else Color.WHITE
+ private val modifier get()=if(dark) Color.rgb(80,82,91) else Color.rgb(221,225,235)
+ private val fg get()=if(dark) Color.WHITE else Color.rgb(32,33,36)
+ private val muted get()=if(dark) Color.LTGRAY else Color.DKGRAY
+ init{isFocusable=false;isHapticFeedbackEnabled=true}
+ override fun onMeasure(w:Int,h:Int){val desired=dp(48f+4*48f+4*8f+16f).toInt();setMeasuredDimension(MeasureSpec.getSize(w),resolveSize(desired,h))}
+ override fun onDraw(c:Canvas){
+  c.drawColor(bg);hits.clear()
+  val pad=dp(4f);val gap=dp(4f);val top=dp(48f)
+  drawToolbar(c,pad,top)
+  val rowH=min(dp(48f),(height-top-dp(42f)-dp(40f))/4f)
+  var y=top+dp(8f)
+  KeyboardLayouts.rows(mode,shifted||capsLocked).forEachIndexed{i,row->
+   val inset=if(i==1&&mode!=KeyboardMode.NUMERIC)dp(12f) else 0f
+   drawRow(c,row,y,rowH,pad+inset,width-pad-inset,gap);y+=rowH+dp(8f)
+  }
+  drawBottom(c,y,height-pad,pad,gap)
+ }
+ private fun drawToolbar(c:Canvas,x:Float,h:Float){
+  val labels=listOf("☻","▤","⚙","⋯");val w=(width-2*x)/4
+  labels.forEachIndexed{i,s->
+   val r=RectF(x+i*w+dp(4f),dp(3f),x+(i+1)*w-dp(4f),h-dp(3f))
+   p.color=if(i==2)modifier else Color.TRANSPARENT;c.drawRoundRect(r,dp(18f),dp(18f),p)
+   p.color=fg;p.textSize=dp(24f);p.textAlign=Paint.Align.CENTER;c.drawText(s,r.centerX(),r.centerY()- (p.ascent()+p.descent())/2,p)
+   hits.add(Hit(KeySpec(s,kind=KeyKind.TOOLBAR),r))
+  }
+ }
+ private fun drawRow(c:Canvas,row:List<KeySpec>,y:Float,h:Float,left:Float,right:Float,gap:Float){
+  val total=row.sumOf{it.weight.toDouble()}.toFloat();val available=right-left-gap*(row.size-1);var x=left
+  row.forEach{k->val w=available*k.weight/total;drawKey(c,k,RectF(x,y,x+w,y+h));x+=w+gap}
+ }
+ private fun drawBottom(c:Canvas,y:Float,bottom:Float,pad:Float,gap:Float){
+  val row=KeyboardLayouts.bottomRow(mode,language,enterLabel);val total=row.sumOf{it.weight.toDouble()}.toFloat();val available=width-2*pad-gap*(row.size-1);var x=pad
+  row.forEach{k->val w=available*k.weight/total;drawKey(c,k,RectF(x,y,x+w,bottom));x+=w+gap}
+ }
+ private fun drawKey(c:Canvas,k:KeySpec,r:RectF){
+  p.color=when(k.kind){KeyKind.ACTION->accent;KeyKind.MODIFIER->modifier;else->normal}
+  c.drawRoundRect(r,dp(6f),dp(6f),p)
+  if(showKeyBorders){p.color=if(dark)0x33FFFFFF else 0x33202020;p.style=Paint.Style.STROKE;p.strokeWidth=dp(.7f);c.drawRoundRect(r,dp(6f),dp(6f),p);p.style=Paint.Style.FILL}
+  p.color=fg;p.textAlign=Paint.Align.CENTER;p.textSize=dp(when(k.kind){KeyKind.SPACE->12f;KeyKind.ACTION,KeyKind.MODIFIER->16f;else->23f})
+  c.drawText(k.label,r.centerX(),r.centerY()-(p.ascent()+p.descent())/2,p)
+  k.hint?.let{p.color=muted;p.textSize=dp(10f);p.textAlign=Paint.Align.RIGHT;c.drawText(it,r.right-dp(5f),r.top+dp(12f),p)}
+  if(k.label=="⇧"&&(shifted||capsLocked)){p.color=accent;c.drawCircle(r.centerX(),r.bottom-dp(5f),dp(2f),p)}
+  hits.add(Hit(k,r))
+ }
+ private fun find(x:Float,y:Float)=hits.lastOrNull{it.rect.contains(x,y)}
+ override fun onTouchEvent(e:MotionEvent):Boolean{
+  when(e.actionMasked){
+   MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN->{
+    val i=e.actionIndex;val id=e.getPointerId(i);val h=find(e.getX(i),e.getY(i))?:return true
+    pointers[id]=h;performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    if(h.key.label=="⌫"){deleteHeld=true;delete(false);handler.postDelayed(deleteTask,400)}
+    else{activeLong=h;handler.postDelayed(longTask,350);if(h.key.kind==KeyKind.SPACE)spaceX=e.getX(i)}
+    return true
+   }
+   MotionEvent.ACTION_MOVE->{
+    for(i in 0 until e.pointerCount){val h=pointers[e.getPointerId(i)]?:continue
+     if(h.key.kind==KeyKind.SPACE&&abs(e.getX(i)-spaceX)>dp(12f)){val d=e.getX(i)-spaceX;cursor((d/dp(12f)).toInt());spaceX=e.getX(i);spaceDrag=true}
+     if(activeLong===h&&popup!=null&&h.key.accents.isNotEmpty())accentIndex=((e.getX(i)-h.rect.left)/h.rect.width*h.key.accents.size).toInt().coerceIn(0,h.key.accents.lastIndex)
+    };return true
+   }
+   MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_UP->{
+    val i=e.actionIndex;val id=e.getPointerId(i);val h=pointers.remove(id)
+    handler.removeCallbacks(longTask)
+    if(h?.key?.label=="⌫"){deleteHeld=false;handler.removeCallbacks(deleteTask)}
+    else if(h!=null){if(popup!=null&&activeLong===h)h.key.accents.getOrNull(accentIndex)?.let(commit) else if(h.key.kind!=KeyKind.SPACE||!spaceDrag)dispatch(h.key)}
+    popup?.dismiss();popup=null;activeLong=null;spaceDrag=false;invalidate();return true
+   }
+   MotionEvent.ACTION_CANCEL->{pointers.clear();deleteHeld=false;handler.removeCallbacks(deleteTask);handler.removeCallbacks(longTask);popup?.dismiss();popup=null;return true}
+  };return true
+ }
+ private fun dispatch(k:KeySpec){
+  when(k.kind){
+   KeyKind.TOOLBAR->toolbar(k.label)
+   KeyKind.SPACE->{val now=SystemClock.uptimeMillis();if(now-spaceTap<300)action("DOUBLE_SPACE")else commit(" ");spaceTap=now}
+   KeyKind.ACTION->action("ENTER")
+   KeyKind.MODIFIER->when(k.label){
+    "⇧"->{val now=SystemClock.uptimeMillis();if(now-shiftTap<300){capsLocked=true;shifted=false}else{shifted=!shifted;capsLocked=false};shiftTap=now}
+    "⌫"->delete(false)
+    "?123"->{mode=KeyboardMode.SYMBOLS;shifted=false}
+    "=\\<"->mode=KeyboardMode.EXTENDED_SYMBOLS
+    "ABC"->mode=KeyboardMode.LETTERS
+    else->commit(k.value)
+   }
+   else->{commit(k.value);if(shifted&&!capsLocked)shifted=false}
+  };invalidate()
+ }
+ private fun showAccents(){
+  val h=activeLong?:return;if(h.key.accents.isEmpty())return
+  val v=object:View(context){val q=Paint(3);override fun onDraw(c:Canvas){q.color=modifier;c.drawRoundRect(0f,0f,width.toFloat(),height.toFloat(),dp(8f),dp(8f),q);q.color=fg;q.textSize=dp(20f);q.textAlign=Paint.Align.CENTER;h.key.accents.forEachIndexed{i,s->c.drawText(s,(i+.5f)*width/h.key.accents.size,height*.65f,q)}}}
+  popup=PopupWindow(v,dp(220f).toInt(),dp(52f).toInt(),false).apply{isTouchable=false;isClippingEnabled=false;showAtLocation(this@GboardCloneKeyboardView,Gravity.TOP or Gravity.CENTER_HORIZONTAL,0,dp(160f).toInt())}
+ }
+}
