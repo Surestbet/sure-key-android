@@ -21,6 +21,10 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.view.textservice.SpellCheckerSession
+import android.view.textservice.SuggestionsInfo
+import android.view.textservice.TextInfo
+import android.view.textservice.TextServicesManager
 import java.util.Locale
 
 class SureKeyService : InputMethodService() {
@@ -28,6 +32,11 @@ class SureKeyService : InputMethodService() {
     private var suggestions: LinearLayout? = null
     private val typed = StringBuilder()
     private var dark = true
+    private var keyStyle = "box"
+    private var accentColor = 0xFF0A84FF.toInt()
+    private var correctionEnabled = true
+    private var spellSession: SpellCheckerSession? = null
+    private var pendingSpellToken = ""
     private var shiftOn = false
     private var capsLock = false
     private var symbols = false
@@ -61,6 +70,10 @@ class SureKeyService : InputMethodService() {
     override fun onCreateInputView(): View {
         val prefs = getSharedPreferences("surekey", MODE_PRIVATE)
         dark = prefs.getBoolean("dark", true)
+        keyStyle = prefs.getString("key_style", "box") ?: "box"
+        accentColor = try { Color.parseColor(prefs.getString("accent_color", "#0A84FF")) } catch (_: Exception) { 0xFF0A84FF.toInt() }
+        correctionEnabled = prefs.getBoolean("correction_enabled", true)
+        openSpellChecker()
         when (prefs.getString("key_size", "extra_large")) {
             "medium" -> { keyHeightDp = 50; keyTextSize = 21f }
             "large" -> { keyHeightDp = 56; keyTextSize = 24f }
@@ -98,7 +111,7 @@ class SureKeyService : InputMethodService() {
     ): Button {
         val foreground = if (dark) Color.WHITE else 0xFF20232B.toInt()
         val normalColor = when {
-            active -> 0xFF0A84FF.toInt()
+            active -> accentColor
             special && dark -> 0xFF55565D.toInt()
             special -> 0xFFAEB5C0.toInt()
             dark -> 0xFF3B3C43.toInt()
@@ -106,7 +119,7 @@ class SureKeyService : InputMethodService() {
         }
         val pressedColor = if (dark) 0xFF777982.toInt() else 0xFFDCE8F8.toInt()
         val keyShape = GradientDrawable().apply {
-            cornerRadius = dp(9).toFloat()
+            cornerRadius = when (keyStyle) { "rounded" -> dp(15).toFloat(); "soft" -> dp(6).toFloat(); else -> dp(1).toFloat() }
             setColor(normalColor)
         }
         return Button(this).apply {
@@ -281,7 +294,7 @@ class SureKeyService : InputMethodService() {
     private fun updateShiftAppearance() {
         val button = shiftButton ?: return
         val active = shiftOn || capsLock
-        val color = if (active) 0xFF0A84FF.toInt() else if (dark) 0xFF55565D.toInt() else 0xFFAEB5C0.toInt()
+        val color = if (active) accentColor else if (dark) 0xFF55565D.toInt() else 0xFFAEB5C0.toInt()
         val shape = GradientDrawable().apply {
             cornerRadius = dp(9).toFloat()
             setColor(color)
@@ -312,6 +325,7 @@ class SureKeyService : InputMethodService() {
         val bar = suggestions ?: return
         bar.removeAllViews()
         val token = typed.toString().takeLastWhile { it.isLetter() }.lowercase(Locale.ROOT)
+        if (token.isNotBlank() && correctionEnabled) requestSpellingSuggestions(token)
         val options = if (token.isBlank()) listOf("How far?", "Abeg", "No wahala") else {
             val matches = words.filter { it.startsWith(token) }.take(2)
             (matches + (pidgin[token] ?: emptyList())).distinct().take(3).ifEmpty { listOf(token) }
@@ -326,6 +340,72 @@ class SureKeyService : InputMethodService() {
             }
             bar.addView(item)
         }
+    }
+
+    private fun openSpellChecker() {
+        if (!correctionEnabled || spellSession != null) return
+        try {
+            val manager = getSystemService(Context.TEXT_SERVICES_MANAGER_SERVICE) as TextServicesManager
+            spellSession = manager.newSpellCheckerSession(null, Locale.getDefault(), object : SpellCheckerSession.SpellCheckerSessionListener {
+                override fun onGetSuggestions(results: Array<SuggestionsInfo>?) {
+                    val token = pendingSpellToken
+                    val choices = results?.flatMap { info ->
+                        (0 until info.suggestionsCount).mapNotNull { info.getSuggestionAt(it) }
+                    }?.distinct()?.take(3).orEmpty()
+                    if (token.isBlank() || choices.isEmpty()) return
+                    mainHandler.post {
+                        if (typed.toString().takeLastWhile { it.isLetter() }.equals(token, true)) {
+                            renderSuggestionChoices(token, choices)
+                        }
+                    }
+                }
+                override fun onGetSentenceSuggestions(results: Array<android.view.textservice.SentenceSuggestionsInfo>?) {}
+            }, true)
+        } catch (_: Exception) { spellSession = null }
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun requestSpellingSuggestions(token: String) {
+        if (!correctionEnabled || token.length < 2) return
+        pendingSpellToken = token
+        try { spellSession?.getSuggestions(TextInfo(token), 3) } catch (_: Exception) {}
+        if (spellSession == null) {
+            val fallback = words.filter { candidate ->
+                candidate.length in (token.length - 1)..(token.length + 1) &&
+                    editDistance(candidate, token) <= 1
+            }.take(3)
+            if (fallback.isNotEmpty()) mainHandler.post { renderSuggestionChoices(token, fallback) }
+        }
+    }
+
+    private fun renderSuggestionChoices(token: String, choices: List<String>) {
+        val bar = suggestions ?: return
+        bar.removeAllViews()
+        choices.forEach { word ->
+            bar.addView(TextView(this).apply {
+                text = word
+                textSize = 14f
+                setTextColor(if (dark) Color.WHITE else 0xFF172033.toInt())
+                gravity = Gravity.CENTER
+                setOnClickListener { replaceCurrentWord(word) }
+                layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
+            })
+        }
+    }
+
+    private fun editDistance(a: String, b: String): Int {
+        val row = IntArray(b.length + 1) { it }
+        for (i in a.indices) {
+            var diagonal = row[0]
+            row[0] = i + 1
+            for (j in b.indices) {
+                val old = row[j + 1]
+                row[j + 1] = minOf(row[j + 1] + 1, row[j] + 1, diagonal + if (a[i] == b[j]) 0 else 1)
+                diagonal = old
+            }
+        }
+        return row[b.length]
     }
 
     private fun replaceCurrentWord(word: String) {
@@ -536,6 +616,8 @@ class SureKeyService : InputMethodService() {
     override fun onDestroy() {
         deleteRepeating = false
         deleteHandler.removeCallbacks(deleteRunnable)
+        spellSession?.close()
+        spellSession = null
         if (clipboardListenerRegistered) {
             clipboardManager.removePrimaryClipChangedListener(clipboardListener)
             clipboardListenerRegistered = false
