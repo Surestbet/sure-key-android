@@ -4,6 +4,16 @@ import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+interface SuggestionProvider {
+    suspend fun suggest(
+        composingWord: String,
+        previousWord: String? = null,
+        maxResults: Int = 3
+    ): List<String>
+
+    fun learnWord(word: String, previousWord: String? = null)
+}
+
 /**
  * Offline suggestions with lightweight next-word learning.
  * Bigram counts are kept in memory for the current keyboard process.
