@@ -70,7 +70,7 @@ class TrieSuggestionProvider(
     companion object {
         fun fromAsset(
             context: Context,
-            assetName: String = "dictionary.txt"
+            assetName: String = "words_en.txt"
         ): TrieSuggestionProvider {
             val dictionary = TrieDictionary()
             runCatching {
@@ -110,7 +110,7 @@ class OfflineSuggestionProvider(
     companion object {
         fun fromAssets(
             context: Context,
-            assetName: String = "dictionary.txt"
+            assetName: String = "words_en.txt"
         ): OfflineSuggestionProvider {
             val dictionary = TrieDictionary()
             runCatching {
