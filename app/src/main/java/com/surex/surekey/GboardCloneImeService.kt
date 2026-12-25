@@ -61,6 +61,7 @@ class GboardCloneImeService : InputMethodService() {
             delete = { whole -> delete(whole) }
         ).also {
             board = it
+            refreshSuggestions()
             it.dark = prefs.getBoolean("dark", true)
             it.showKeyBorders = prefs.getBoolean("show_key_borders", true)
             it.accent = try { Color.parseColor(prefs.getString("accent_color", "#6750A4")) }
