@@ -34,6 +34,16 @@ class SureKeyService : InputMethodService() {
     private var keyHeightDp = 56
     private var keyTextSize = 24f
     private var shiftButton: Button? = null
+    private var emojiPanel: LinearLayout? = null
+    private var clipboardPanel: LinearLayout? = null
+    private var showingEmojiPanel = false
+    private var showingClipboardPanel = false
+    private var clipboardListenerRegistered = false
+    private val clipboardManager by lazy { getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
+    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
+        saveCurrentClipboard()
+        if (showingClipboardPanel) renderClipboardPanel()
+    }
     private val deleteHandler = Handler(Looper.getMainLooper())
     private var deleteRepeating = false
     private val deleteRunnable = object : Runnable {
@@ -62,6 +72,10 @@ class SureKeyService : InputMethodService() {
             setBackgroundColor(if (dark) 0xFF202127.toInt() else 0xFFD1D5DB.toInt())
         }
         addToolbar()
+        if (!clipboardListenerRegistered) {
+            clipboardManager.addPrimaryClipChangedListener(clipboardListener)
+            clipboardListenerRegistered = true
+        }
         suggestions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -121,6 +135,8 @@ class SureKeyService : InputMethodService() {
             isHapticFeedbackEnabled = true
             isFocusable = false
             isFocusableInTouchMode = false
+            isSoundEffectsEnabled = false
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             setOnClickListener {
                 performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                 action()
@@ -134,7 +150,7 @@ class SureKeyService : InputMethodService() {
 
     private fun addToolbar() {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val items = listOf("✨" to { localFix() }, "Pidgin" to { insertPhrase("How far?") }, "😀" to { showEmojis() }, "🎙" to { startVoice() }, "📋" to { pasteClipboard() }, "⚙" to { openSettings() })
+        val items = listOf("✨" to { localFix() }, "Pidgin" to { insertPhrase("How far?") }, "😀" to { toggleEmojiPanel() }, "🎙" to { startVoice() }, "📋" to { toggleClipboardPanel() }, "⚙" to { openSettings() })
         items.forEach { (label, action) -> bar.addView(makeKey(label, 1f, 38, special = true, action = action)) }
         root?.addView(bar)
     }
@@ -300,18 +316,141 @@ class SureKeyService : InputMethodService() {
 
     private fun insertPhrase(value: String) { currentInputConnection?.commitText(value, 1) }
 
-    private fun showEmojis() {
-        val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        emojis.forEach { emoji ->
-            line.addView(makeKey(emoji, 1f, 48) { insertPhrase(emoji) })
+    private fun toggleEmojiPanel() {
+        if (showingEmojiPanel) {
+            emojiPanel?.let { root?.removeView(it) }
+            emojiPanel = null
+            showingEmojiPanel = false
+            return
         }
-        root?.addView(line, 1)
+        clipboardPanel?.let { root?.removeView(it) }
+        clipboardPanel = null
+        showingClipboardPanel = false
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        emojis.forEach { emoji ->
+            val item = TextView(this).apply {
+                text = emoji
+                textSize = 25f
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = false
+                setOnClickListener {
+                    insertPhrase(emoji)
+                    root?.removeView(emojiPanel)
+                    emojiPanel = null
+                    showingEmojiPanel = false
+                }
+                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
+            }
+            panel.addView(item)
+        }
+        emojiPanel = panel
+        showingEmojiPanel = true
+        root?.addView(panel, 2)
+    }
+
+    private fun toggleClipboardPanel() {
+        if (showingClipboardPanel) {
+            clipboardPanel?.let { root?.removeView(it) }
+            clipboardPanel = null
+            showingClipboardPanel = false
+            return
+        }
+        emojiPanel?.let { root?.removeView(it) }
+        emojiPanel = null
+        showingEmojiPanel = false
+        saveCurrentClipboard()
+        showingClipboardPanel = true
+        renderClipboardPanel()
+    }
+
+    private fun clipboardHistory(): MutableList<String> {
+        val saved = getSharedPreferences("surekey", MODE_PRIVATE)
+            .getStringSet("clipboard_history", emptySet()).orEmpty()
+        return saved.toMutableList()
+    }
+
+    private fun saveCurrentClipboard() {
+        val clip = try { clipboardManager.primaryClip } catch (_: SecurityException) { null } ?: return
+        if (clip.itemCount == 0) return
+        val value = clip.getItemAt(0).coerceToText(this)?.toString()?.trim().orEmpty()
+        if (value.isBlank()) return
+        val history = clipboardHistory()
+        history.remove(value)
+        history.add(0, value)
+        getSharedPreferences("surekey", MODE_PRIVATE).edit()
+            .putStringSet("clipboard_history", LinkedHashSet(history.take(20)))
+            .apply()
+    }
+
+    private fun renderClipboardPanel() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(this).apply {
+            text = "Clipboard history"
+            textSize = 13f
+            setTextColor(if (dark) Color.WHITE else 0xFF20232B.toInt())
+        }, LinearLayout.LayoutParams(0, dp(32), 1f))
+        header.addView(TextView(this).apply {
+            text = "Clear"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF0A84FF.toInt())
+            setPadding(dp(12), 0, dp(12), 0)
+            setOnClickListener {
+                getSharedPreferences("surekey", MODE_PRIVATE).edit().remove("clipboard_history").apply()
+                renderClipboardPanel()
+            }
+        })
+        panel.addView(header)
+        val history = clipboardHistory()
+        if (history.isEmpty()) {
+            panel.addView(TextView(this).apply {
+                text = "Copy text anywhere, then open 📋 to save and paste it here."
+                textSize = 12f
+                setTextColor(if (dark) 0xFFCCCCCC.toInt() else 0xFF4A4A4A.toInt())
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+            })
+        } else {
+            history.take(4).forEach { value ->
+                panel.addView(TextView(this).apply {
+                    text = value.replace("\n", " ")
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    textSize = 13f
+                    setTextColor(if (dark) Color.WHITE else 0xFF20232B.toInt())
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    isClickable = true
+                    setOnClickListener {
+                        currentInputConnection?.commitText(value, 1)
+                        clipboardPanel?.let { root?.removeView(it) }
+                        clipboardPanel = null
+                        showingClipboardPanel = false
+                    }
+                })
+            }
+        }
+        clipboardPanel?.let { root?.removeView(it) }
+        clipboardPanel = panel
+        root?.addView(panel, 2)
     }
 
     private fun pasteClipboard() {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = cm.primaryClip
-        if (clip != null && clip.itemCount > 0) currentInputConnection?.commitText(clip.getItemAt(0).coerceToText(this), 1)
+        saveCurrentClipboard()
+        val clip = try { clipboardManager.primaryClip } catch (_: SecurityException) { null }
+        if (clip != null && clip.itemCount > 0) {
+            currentInputConnection?.commitText(clip.getItemAt(0).coerceToText(this), 1)
+        }
     }
 
     private fun openSettings() {
@@ -366,6 +505,10 @@ class SureKeyService : InputMethodService() {
     override fun onDestroy() {
         deleteRepeating = false
         deleteHandler.removeCallbacks(deleteRunnable)
+        if (clipboardListenerRegistered) {
+            clipboardManager.removePrimaryClipChangedListener(clipboardListener)
+            clipboardListenerRegistered = false
+        }
         super.onDestroy()
     }
 }
