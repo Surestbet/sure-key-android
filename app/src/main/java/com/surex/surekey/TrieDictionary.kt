@@ -56,17 +56,17 @@ class TrieDictionary {
     fun query(rawInput: String, maxResults: Int = 3): List<String> {
         val input = rawInput.trim().lowercase()
         if (input.isEmpty() || maxResults <= 0) return emptyList()
-        val maxEdits = when {
-            input.length <= 2 -> 0
-            input.length <= 5 -> 1
-            else -> 2
+        val maxCost = when {
+            input.length <= 2 -> 0.0
+            input.length <= 5 -> 1.0
+            else -> 2.0
         }
         val scored = HashMap<String, Double>()
         findNode(input)?.let { collectPrefixWords(it, 6, input.length, scored) }
         if (maxEdits > 0) {
-            val initialRow = IntArray(input.length + 1) { it }
+            val initialRow = DoubleArray(input.length + 1) { it * QwertyKeyMap.INDEL_COST }
             for ((ch, child) in root.children) {
-                searchFuzzy(child, ch, null, input, null, initialRow, maxEdits, scored)
+                searchFuzzy(child, ch, null, input, null, initialRow, maxCost, scored)
             }
         }
         return scored.entries.sortedByDescending { it.value }.take(maxResults)
@@ -94,32 +94,38 @@ class TrieDictionary {
 
     private fun searchFuzzy(
         node: Node, ch: Char, prevChar: Char?, target: String,
-        prevPrevRow: IntArray?, prevRow: IntArray, maxEdits: Int,
+        prevPrevRow: DoubleArray?, prevRow: DoubleArray, maxCost: Double,
         scored: MutableMap<String, Double>
     ) {
-        val currentRow = IntArray(target.length + 1)
-        currentRow[0] = prevRow[0] + 1
+        val currentRow = DoubleArray(target.length + 1)
+        currentRow[0] = prevRow[0] + QwertyKeyMap.INDEL_COST
         var rowMin = currentRow[0]
         for (col in 1..target.length) {
             val targetChar = target[col - 1]
+            val substitution = QwertyKeyMap.substitutionCost(targetChar, ch)
             var best = min(
-                currentRow[col - 1] + 1,
-                min(prevRow[col] + 1, prevRow[col - 1] + if (targetChar == ch) 0 else 1)
+                currentRow[col - 1] + QwertyKeyMap.INDEL_COST,
+                min(
+                    prevRow[col] + QwertyKeyMap.INDEL_COST,
+                    prevRow[col - 1] + substitution
+                )
             )
             if (prevPrevRow != null && prevChar != null && col > 1 &&
                 ch == target[col - 2] && prevChar == targetChar
-            ) best = min(best, prevPrevRow[col - 2] + 1)
+            ) best = min(best, prevPrevRow[col - 2] + QwertyKeyMap.TRANSPOSITION_COST)
             currentRow[col] = best
             rowMin = min(rowMin, best)
         }
         val distance = currentRow[target.length]
         node.word?.let { word ->
-            if (distance <= maxEdits && abs(word.length - target.length) <= maxEdits) {
+            if (distance <= maxCost &&
+                abs(word.length - target.length) * QwertyKeyMap.INDEL_COST <= maxCost
+            ) {
                 val score = ln(node.frequency.toDouble() + 1.0) - distance * 4.5
                 scored[word] = maxOf(scored[word] ?: Double.NEGATIVE_INFINITY, score)
             }
         }
-        if (rowMin <= maxEdits) {
+        if (rowMin <= maxCost) {
             node.children.forEach { (next, child) ->
                 searchFuzzy(child, next, ch, target, prevRow, currentRow, maxEdits, scored)
             }
