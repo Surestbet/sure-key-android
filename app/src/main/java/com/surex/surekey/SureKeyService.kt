@@ -14,6 +14,9 @@ import android.speech.SpeechRecognizer
 import android.speech.RecognitionListener
 import android.view.Gravity
 import android.view.View
+import android.view.MotionEvent
+import android.os.Handler
+import android.os.Looper
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.LinearLayout
@@ -30,6 +33,16 @@ class SureKeyService : InputMethodService() {
     private var symbols = false
     private var keyHeightDp = 56
     private var keyTextSize = 24f
+    private var shiftButton: Button? = null
+    private val deleteHandler = Handler(Looper.getMainLooper())
+    private var deleteRepeating = false
+    private val deleteRunnable = object : Runnable {
+        override fun run() {
+            if (!deleteRepeating) return
+            deleteOnce()
+            deleteHandler.postDelayed(this, 55L)
+        }
+    }
 
     private val words = listOf("hello","please","thanks","because","tomorrow","meeting","business","beautiful","good","morning","evening","how","are","you","going","there","people","money","love","work","sure","okay","abeg","wetin","dey","howfar","no wahala","I go come","make we go","e don do","how far")
     private val pidgin = mapOf("hello" to listOf("How far?","How you dey?"), "please" to listOf("Abeg","Abeg na"), "what" to listOf("Wetin?","Wetin dey happen?"), "how" to listOf("How far?","How body?"), "thanks" to listOf("I appreciate am","God bless you"), "okay" to listOf("No wahala","E good"))
@@ -46,7 +59,7 @@ class SureKeyService : InputMethodService() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(5), dp(4), dp(6))
-            setBackgroundColor(if (dark) 0xFF111B2B.toInt() else 0xFFE6EBF2.toInt())
+            setBackgroundColor(if (dark) 0xFF202127.toInt() else 0xFFD1D5DB.toInt())
         }
         addToolbar()
         suggestions = LinearLayout(this).apply {
@@ -79,7 +92,7 @@ class SureKeyService : InputMethodService() {
         }
         val pressedColor = if (dark) 0xFF777982.toInt() else 0xFFDCE8F8.toInt()
         val keyShape = GradientDrawable().apply {
-            cornerRadius = dp(8).toFloat()
+            cornerRadius = dp(9).toFloat()
             setColor(normalColor)
         }
         return Button(this).apply {
@@ -98,12 +111,16 @@ class SureKeyService : InputMethodService() {
             minimumHeight = 0
             stateListAnimator = null
             setPadding(dp(1), 0, dp(1), 0)
+            includeFontPadding = false
+            elevation = dp(if (dark) 0 else 1).toFloat()
             background = RippleDrawable(
                 ColorStateList.valueOf(pressedColor),
                 keyShape,
                 null
             )
             isHapticFeedbackEnabled = true
+            isFocusable = false
+            isFocusableInTouchMode = false
             setOnClickListener {
                 performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                 action()
@@ -127,11 +144,28 @@ class SureKeyService : InputMethodService() {
         labels.forEach { (label, weight) ->
             val isShift = label == "⇧"
             val shiftActive = isShift && (shiftOn || capsLock)
-            line.addView(makeKey(
+            val keyButton = makeKey(
                 label, weight, height,
                 special = label in listOf("⇧", "⌫", "?123", "ABC", "↵"),
                 active = shiftActive
-            ) { handleKey(label) })
+            ) { handleKey(label) }
+            if (isShift) shiftButton = keyButton
+            if (label == "⌫") {
+                keyButton.setOnLongClickListener {
+                    deleteRepeating = true
+                    deleteOnce()
+                    deleteHandler.postDelayed(deleteRunnable, 260L)
+                    true
+                }
+                keyButton.setOnTouchListener { _, event ->
+                    if (event.action == MotionEvent.ACTION_UP || event.action == MotionEvent.ACTION_CANCEL) {
+                        deleteRepeating = false
+                        deleteHandler.removeCallbacks(deleteRunnable)
+                    }
+                    false
+                }
+            }
+            line.addView(keyButton)
         }
         root?.addView(line)
     }
@@ -171,20 +205,46 @@ class SureKeyService : InputMethodService() {
                 } else {
                     shiftOn = true
                 }
-                rebuildKeyboard()
+                updateShiftAppearance()
             }
-            "⌫" -> {
-                currentInputConnection?.deleteSurroundingText(1, 0)
-                if (typed.isNotEmpty()) typed.deleteCharAt(typed.length - 1)
-            }
+            "⌫" -> deleteOnce()
             " " -> key(" ")
             else -> {
                 val output = if (shiftOn || capsLock) value.uppercase(Locale.ROOT) else value.lowercase(Locale.ROOT)
                 key(output)
-                if (shiftOn && !capsLock) { shiftOn = false; rebuildKeyboard() }
+                if (shiftOn && !capsLock) { shiftOn = false; updateShiftAppearance() }
             }
         }
         refreshSuggestions()
+    }
+
+    private fun deleteOnce() {
+        val connection = currentInputConnection ?: return
+        val before = connection.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+        if (before.isNotEmpty()) {
+            val last = Character.codePointBefore(before, before.length)
+            connection.deleteSurroundingText(Character.charCount(last), 0)
+        } else {
+            connection.deleteSurroundingText(1, 0)
+        }
+        if (typed.isNotEmpty()) typed.deleteCharAt(typed.length - 1)
+        refreshSuggestions()
+    }
+
+    private fun updateShiftAppearance() {
+        val button = shiftButton ?: return
+        val active = shiftOn || capsLock
+        val color = if (active) 0xFF0A84FF.toInt() else if (dark) 0xFF55565D.toInt() else 0xFFAEB5C0.toInt()
+        val shape = GradientDrawable().apply {
+            cornerRadius = dp(9).toFloat()
+            setColor(color)
+        }
+        button.background = RippleDrawable(
+            ColorStateList.valueOf(if (dark) 0xFF777982.toInt() else 0xFFDCE8F8.toInt()),
+            shape,
+            null
+        )
+        button.setTextColor(if (active) Color.WHITE else if (dark) Color.WHITE else 0xFF20232B.toInt())
     }
 
     private fun handleEnter() {
@@ -291,6 +351,21 @@ class SureKeyService : InputMethodService() {
         shiftOn = false
         capsLock = false
         symbols = false
-        if (root != null) rebuildKeyboard()
+        if (root != null) {
+            rebuildKeyboard()
+            updateShiftAppearance()
+        }
+    }
+
+    override fun onFinishInput() {
+        deleteRepeating = false
+        deleteHandler.removeCallbacks(deleteRunnable)
+        super.onFinishInput()
+    }
+
+    override fun onDestroy() {
+        deleteRepeating = false
+        deleteHandler.removeCallbacks(deleteRunnable)
+        super.onDestroy()
     }
 }
