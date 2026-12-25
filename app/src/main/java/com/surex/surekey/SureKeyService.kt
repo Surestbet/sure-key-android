@@ -19,29 +19,37 @@ class SureKeyService : InputMethodService() {
     private var suggestions: LinearLayout? = null
     private val typed = StringBuilder()
     private var dark = true
+    private var keyHeight = 62
+    private var keyTextSize = 21f
     private val words = listOf("hello","please","thanks","because","tomorrow","meeting","business","beautiful","good","morning","evening","how","are","you","going","there","people","money","love","work","sure","okay","abeg","wetin","dey","howfar","no wahala","I go come","make we go","e don do","how far")
     private val pidgin = mapOf("hello" to listOf("How far?","How you dey?"), "please" to listOf("Abeg","Abeg na"), "what" to listOf("Wetin?","Wetin dey happen?"), "how" to listOf("How far?","How body?"), "thanks" to listOf("I appreciate am","God bless you"), "okay" to listOf("No wahala","E good"))
     private val emojis = listOf("😀","😂","🥰","😍","🙏","🔥","❤️","👍","😭","🤣","🎉","💯","😎","🤝","✨","😊")
 
     override fun onCreateInputView(): View {
-        dark = getSharedPreferences("surekey", MODE_PRIVATE).getBoolean("dark", true)
+        val prefs = getSharedPreferences("surekey", MODE_PRIVATE)
+        dark = prefs.getBoolean("dark", true)
+        when (prefs.getString("key_size", "large")) {
+            "small" -> { keyHeight = 52; keyTextSize = 18f }
+            "medium" -> { keyHeight = 58; keyTextSize = 20f }
+            else -> { keyHeight = 64; keyTextSize = 22f }
+        }
         val bg = if (dark) 0xFF182235.toInt() else 0xFFE9EEF5.toInt()
         root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(5,6,5,8); setBackgroundColor(bg) }
         suggestions = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
-        root!!.addView(suggestions, LinearLayout.LayoutParams(-1,46))
+        root!!.addView(suggestions, LinearLayout.LayoutParams(-1,48))
         addToolbar()
         addKeyboard()
         refreshSuggestions()
         return root!!
     }
 
-    private fun button(label:String, action:()->Unit, weight:Float=1f, height:Int=48): Button {
+    private fun button(label:String, action:()->Unit, weight:Float=1f, height:Int=keyHeight): Button {
         val fg = if(dark) Color.WHITE else 0xFF172033.toInt()
         return Button(this).apply {
-            text=label; textSize=if(label.length>3) 12f else 17f; setTextColor(fg)
+            text=label; textSize=if(label.length>3) 12f else keyTextSize; setTextColor(fg)
             isAllCaps=false; minWidth=0; minimumWidth=0; minHeight=0; minimumHeight=0
-            setPadding(2,1,2,1)
-            background=GradientDrawable().apply { cornerRadius=12f; setColor(if(dark) 0xFF2A3952.toInt() else Color.WHITE) }
+            setPadding(2,2,2,2)
+            background=GradientDrawable().apply { cornerRadius=14f; setColor(if(dark) 0xFF2A3952.toInt() else Color.WHITE) }
             setOnClickListener { action() }
             layoutParams=LinearLayout.LayoutParams(0,height,weight).apply { setMargins(2,3,2,3) }
         }
@@ -58,7 +66,7 @@ class SureKeyService : InputMethodService() {
                 "🎙" -> startVoice()
                 "📋" -> pasteClipboard()
                 "🎨" -> toggleTheme()
-            } },1f,42))
+            } },1f,44))
         }
         root?.addView(bar)
     }
@@ -68,16 +76,16 @@ class SureKeyService : InputMethodService() {
             val line=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
             row.forEach { ch ->
                 val label=ch.toString()
-                line.addView(button(label,{ key(label) },if(label=="⇧"||label=="⌫")1.35f else 1f,51))
+                line.addView(button(label,{ key(label) },if(label=="⇧"||label=="⌫")1.35f else 1f,keyHeight))
             }
             root?.addView(line)
         }
         val bottom=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-        bottom.addView(button("?123",{ insertPhrase("123") },1f,50))
-        bottom.addView(button(",",{ key(",") },0.8f,50))
-        bottom.addView(button("English / NG",{ key(" ") },3.8f,50))
-        bottom.addView(button(".",{ key(".") },0.8f,50))
-        bottom.addView(button("↵",{ currentInputConnection?.performEditorAction(currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_UNSPECIFIED) },1f,50))
+        bottom.addView(button("?123",{ insertPhrase("123") },1f,keyHeight))
+        bottom.addView(button(",",{ key(",") },0.8f,keyHeight))
+        bottom.addView(button("English / NG",{ key(" ") },3.8f,keyHeight))
+        bottom.addView(button(".",{ key(".") },0.8f,keyHeight))
+        bottom.addView(button("↵",{ currentInputConnection?.performEditorAction(currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_UNSPECIFIED) },1f,keyHeight))
         root?.addView(bottom)
     }
 
@@ -98,7 +106,7 @@ class SureKeyService : InputMethodService() {
             val matches=words.filter { it.startsWith(token) }.take(2)
             (matches + (pidgin[token] ?: emptyList())).distinct().take(3).ifEmpty { listOf(token) }
         }
-        options.forEach { word -> bar.addView(button(word,{ replaceCurrentWord(word) },1f,40)) }
+        options.forEach { word -> bar.addView(button(word,{ replaceCurrentWord(word) },1f,42)) }
     }
 
     private fun replaceCurrentWord(word:String) {
@@ -120,7 +128,7 @@ class SureKeyService : InputMethodService() {
 
     private fun showEmojis() {
         val line=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-        emojis.forEach { e -> line.addView(button(e,{ insertPhrase(e) },1f,48)) }
+        emojis.forEach { e -> line.addView(button(e,{ insertPhrase(e) },1f,52)) }
         root?.addView(line,1)
     }
 
