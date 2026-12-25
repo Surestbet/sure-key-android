@@ -137,9 +137,40 @@ class SureKeyService : InputMethodService() {
             isFocusableInTouchMode = false
             isSoundEffectsEnabled = false
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            setOnClickListener {
-                performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                action()
+            if (label == "⌫") {
+                setOnClickListener {
+                    performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                    action()
+                }
+            } else {
+                setOnTouchListener { view, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            view.isPressed = true
+                            true
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            view.isPressed = event.x >= 0f && event.x < view.width &&
+                                event.y >= 0f && event.y < view.height
+                            true
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            val inside = event.x >= 0f && event.x < view.width &&
+                                event.y >= 0f && event.y < view.height
+                            view.isPressed = false
+                            if (inside) {
+                                performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                                action()
+                            }
+                            true
+                        }
+                        MotionEvent.ACTION_CANCEL -> {
+                            view.isPressed = false
+                            true
+                        }
+                        else -> true
+                    }
+                }
             }
             layoutParams = LinearLayout.LayoutParams(0, dp(heightDp), weight).apply {
                 val horizontal = dp(2)
