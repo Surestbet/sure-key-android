@@ -129,7 +129,7 @@ class GboardCloneKeyboardView(ctx:Context,
  }
  private fun showAccents(){
   val h=activeLong?:return;if(h.key.accents.isEmpty())return
-  val v=object:View(context){val q=Paint(3);override fun onDraw(c:Canvas){q.color=modifier;c.drawRoundRect(0f,0f,width.toFloat(),height.toFloat(),dp(8f),dp(8f),q);q.color=fg;q.textSize=dp(20f);q.textAlign=Paint.Align.CENTER;h.key.accents.forEachIndexed{i,s->c.drawText(s,(i+.5f)*width/h.key.accents.size,height*.65f,q)}}}
+  val v=object:View(context){val q=Paint(3);override fun onDraw(c:Canvas){q.color=modifier;c.drawRoundRect(0f,0f,width.toFloat(),height.toFloat(),dp(8f),dp(8f),q);q.color=fg;q.textSize=dp(20f);q.textAlign=Paint.Align.CENTER;h.key.accents.forEachIndexed{i,s->c.drawText(s,(i+.5f)*this.width/h.key.accents.size,height*.65f,q)}}}
   popup=PopupWindow(v,dp(220f).toInt(),dp(52f).toInt(),false).apply{isTouchable=false;isClippingEnabled=false;showAtLocation(this@GboardCloneKeyboardView,Gravity.TOP or Gravity.CENTER_HORIZONTAL,0,dp(160f).toInt())}
  }
 }
