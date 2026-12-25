@@ -37,6 +37,7 @@ class GboardCloneImeService : InputMethodService() {
     private var suggestionRequest = 0
     private var emojiPanel: EmojiGifPanelView? = null
     private var voiceController: VoiceDictationController? = null
+    private var lastGlidedText: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -124,6 +125,7 @@ class GboardCloneImeService : InputMethodService() {
     }
 
     private fun handleKeyText(value: String) {
+        lastGlidedText = null
         val ic = currentInputConnection ?: return
         if (passwordField) {
             ic.commitText(value, 1)
@@ -180,6 +182,7 @@ class GboardCloneImeService : InputMethodService() {
             if (request == suggestionRequest && board === view && !passwordField) {
                 currentSuggestions = results
                 view.setSuggestions(results)
+                view.setAutoCorrectActive(provider.pickAutoCommit(typed, results) != null)
             }
         }
     }
@@ -230,11 +233,15 @@ class GboardCloneImeService : InputMethodService() {
                 ic.setComposingText("", 1)
                 ic.finishComposingText()
             }
+        } else if (!whole && lastGlidedText != null) {
+            ic.deleteSurroundingText(lastGlidedText!!.length, 0)
+            lastGlidedText = null
         } else if (whole) {
+            lastGlidedText = null
             val before = ic.getTextBeforeCursor(120, 0)?.toString().orEmpty()
             val count = before.takeLastWhile { !it.isWhitespace() }.length
             if (count > 0) ic.deleteSurroundingText(count, 0)
-        } else ic.deleteSurroundingText(1, 0)
+        } else { lastGlidedText = null; ic.deleteSurroundingText(1, 0) }
         refreshSuggestions()
     }
 

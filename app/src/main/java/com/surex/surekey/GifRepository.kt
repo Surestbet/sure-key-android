@@ -1,10 +1,10 @@
 package com.surex.surekey
 
 import android.content.Context
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
 
 data class GifItem(val id:String,val previewUrl:String,val contentUrl:String,val title:String="")
@@ -19,14 +19,15 @@ interface GifRepository {
             throw UnsupportedOperationException("The offline GIF repository has no remote GIF assets")
     }
 
-    /** Optional Giphy-compatible HTTP implementation. API key is injected from BuildConfig. */
+    /** Optional Giphy-compatible OkHttp adapter. Reads its key from BuildConfig.GIF_API_KEY. */
     class HttpApi(private val apiKey:String,private val endpoint:String="https://api.giphy.com/v1/gifs/trending"):GifRepository {
+        private val client=OkHttpClient()
         override suspend fun trending():List<GifItem> = withContext(Dispatchers.IO) {
             if(apiKey.isBlank()) return@withContext emptyList()
-            val connection=URL("$endpoint?api_key=$apiKey&limit=24&rating=g").openConnection() as HttpURLConnection
-            try {
-                connection.connectTimeout=8000;connection.readTimeout=8000
-                val root=JSONObject(connection.inputStream.bufferedReader().use{it.readText()})
+            val request=Request.Builder().url("$endpoint?api_key=$apiKey&limit=24&rating=g").build()
+            client.newCall(request).execute().use { response ->
+                if(!response.isSuccessful) return@withContext emptyList()
+                val root=JSONObject(response.body?.string().orEmpty())
                 val data=root.optJSONArray("data")?:return@withContext emptyList()
                 (0 until data.length()).mapNotNull { i ->
                     val obj=data.optJSONObject(i)?:return@mapNotNull null
@@ -36,16 +37,17 @@ interface GifRepository {
                     val original=images.optJSONObject("original")?.optString("url").orEmpty().ifBlank{preview}
                     if(preview.isBlank()||original.isBlank()) null else GifItem(obj.optString("id",i.toString()),preview,original,obj.optString("title"))
                 }
-            } finally { connection.disconnect() }
+            }
         }
         override suspend fun download(context:Context,item:GifItem):java.io.File = withContext(Dispatchers.IO) {
             val directory=java.io.File(context.cacheDir,"gifs").apply{mkdirs()}
             val target=java.io.File(directory,item.id.replace(Regex("[^A-Za-z0-9_-]"),"_")+".gif")
-            val connection=URL(item.contentUrl).openConnection() as HttpURLConnection
-            try {
-                connection.connectTimeout=10000;connection.readTimeout=15000
-                connection.inputStream.use{input->target.outputStream().use{output->input.copyTo(output)}}
-            } finally { connection.disconnect() }
+            val request=Request.Builder().url(item.contentUrl).build()
+            client.newCall(request).execute().use { response ->
+                if(!response.isSuccessful) throw java.io.IOException("GIF download failed: HTTP ${response.code}")
+                val body=response.body ?: throw java.io.IOException("GIF response was empty")
+                body.byteStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+            }
             target
         }
     }

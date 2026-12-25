@@ -47,6 +47,8 @@ class GboardCloneKeyboardView(ctx:Context,
  private var gliding=false
  private val trail=mutableListOf<Triple<Float,Float,Long>>()
  var listening=false; private set
+ var autoCorrectActive=false; private set
+ fun setAutoCorrectActive(value:Boolean){autoCorrectActive=value;invalidate()}
  fun setListening(value:Boolean){listening=value;invalidate()}
  private val deleteTask=object:Runnable{override fun run(){if(deleteHeld){delete(false);handler.postDelayed(this,50)}}}
  private val longTask=Runnable{showAccents()}
@@ -79,7 +81,7 @@ class GboardCloneKeyboardView(ctx:Context,
    val w = (width - 2*x) / 3f
    listOfNotNull(suggestions.getOrNull(1), suggestions.getOrNull(0), suggestions.getOrNull(2)).forEachIndexed { i, word ->
     val r = RectF(x+i*w+dp(3f), dp(3f), x+(i+1)*w-dp(3f), h-dp(3f))
-    if (i == 1) { p.color = modifier; c.drawRoundRect(r, dp(12f), dp(12f), p) }
+    if (i == 1 && autoCorrectActive) { p.color = modifier; c.drawRoundRect(r, dp(12f), dp(12f), p) }
     p.color = fg; p.textSize = dp(16f); p.textAlign = Paint.Align.CENTER
     c.drawText(word, r.centerX(), r.centerY()-(p.ascent()+p.descent())/2, p)
     suggestionHits.add(word to r)
@@ -131,14 +133,14 @@ class GboardCloneKeyboardView(ctx:Context,
      if(id==gestureId && !gliding && gestureStart!=null && h.key.kind==KeyKind.LETTER){val st=gestureStart!!;if(kotlin.math.hypot(e.getX(i)-st.first,e.getY(i)-st.second)>width/10f*.65f)gliding=true}
      if(id==gestureId && gliding){gesturePoints.add(e.getX(i) to e.getY(i));trail.add(Triple(e.getX(i),e.getY(i),SystemClock.uptimeMillis()));invalidate()}
      if(h.key.kind==KeyKind.SPACE&&abs(e.getX(i)-spaceX)>dp(12f)){val d=e.getX(i)-spaceX;cursor((d/dp(12f)).toInt());spaceX=e.getX(i);spaceDrag=true}
-     if(activeLong===h&&popup!=null&&h.key.accents.isNotEmpty())accentIndex=((e.getX(i)-h.rect.left)/h.rect.width()*h.key.accents.size).toInt().coerceIn(0,h.key.accents.lastIndex)
+     if(activeLong===h&&popup!=null&&longOptions(h).isNotEmpty()){val opts=longOptions(h);accentIndex=((e.getX(i)-h.rect.left)/h.rect.width()*opts.size).toInt().coerceIn(0,opts.lastIndex)}
     };return true
    }
    MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_UP->{
     val i=e.actionIndex;val id=e.getPointerId(i);val h=pointers.remove(id)
     handler.removeCallbacks(longTask)
     if(h?.key?.label=="⌫"){deleteHeld=false;handler.removeCallbacks(deleteTask)}
-    else if(h!=null){if(id==gestureId && gliding){val normalized=gesturePoints.map{(it.first/(width/10f)) to ((it.second-dp(56f))/(dp(48f)+dp(8f)))};glide(normalized){word->if(!word.isNullOrBlank())toolbar("GLIDE:"+word)}}else if(popup!=null&&activeLong===h)h.key.accents.getOrNull(accentIndex)?.let(commit) else if(h.key.kind!=KeyKind.SPACE||!spaceDrag)dispatch(h.key)}
+    else if(h!=null){if(id==gestureId && gliding){val normalized=gesturePoints.map{(it.first/(width/10f)) to ((it.second-dp(56f))/(dp(48f)+dp(8f)))};glide(normalized){word->if(!word.isNullOrBlank())toolbar("GLIDE:"+word)}}else if(popup!=null&&activeLong===h)longOptions(h).getOrNull(accentIndex)?.let(commit) else if(h.key.kind!=KeyKind.SPACE||!spaceDrag)dispatch(h.key)}
     if(id==gestureId){gestureId=-1;gestureStart=null;gesturePoints.clear();gliding=false}
     popup?.dismiss();popup=null;activeLong=null;spaceDrag=false;invalidate();return true
    }
@@ -161,9 +163,10 @@ class GboardCloneKeyboardView(ctx:Context,
    else->{commit(k.value);if(shifted&&!capsLocked)shifted=false}
   };invalidate()
  }
+ private fun longOptions(hit:Hit):List<String> = hit.key.accents.ifEmpty { listOfNotNull(hit.key.hint) }
  private fun showAccents(){
-  val h=activeLong?:return;if(h.key.accents.isEmpty())return
-  val v=object:View(context){val q=Paint(3);override fun onDraw(c:Canvas){q.color=modifier;c.drawRoundRect(0f,0f,width.toFloat(),height.toFloat(),dp(8f),dp(8f),q);q.color=fg;q.textSize=dp(20f);q.textAlign=Paint.Align.CENTER;h.key.accents.forEachIndexed{i,s->c.drawText(s,(i+.5f)*this.width/h.key.accents.size,height*.65f,q)}}}
+  val h=activeLong?:return;val options=longOptions(h);if(options.isEmpty())return
+  val v=object:View(context){val q=Paint(3);override fun onDraw(c:Canvas){q.color=modifier;c.drawRoundRect(0f,0f,width.toFloat(),height.toFloat(),dp(8f),dp(8f),q);q.color=fg;q.textSize=dp(20f);q.textAlign=Paint.Align.CENTER;options.forEachIndexed{i,s->c.drawText(s,(i+.5f)*this.width/options.size,height*.65f,q)}}}
   popup=PopupWindow(v,dp(220f).toInt(),dp(52f).toInt(),false).apply{isTouchable=false;isClippingEnabled=false;showAtLocation(this@GboardCloneKeyboardView,Gravity.TOP or Gravity.CENTER_HORIZONTAL,0,dp(160f).toInt())}
  }
 }
