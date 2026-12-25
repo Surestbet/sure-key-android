@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.inputmethodservice.InputMethodService
 import android.os.SystemClock
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -14,28 +15,35 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class GboardCloneImeService : InputMethodService() {
     private var board: GboardCloneKeyboardView? = null
-    private val suggestionProvider by lazy { TrieSuggestionProvider.fromAsset(this) }
+    private var suggestionProvider: TrieSuggestionProvider? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val committedBuffer = StringBuilder()
-    private var previousCommittedWord: String? = null
+    private val composingBuffer = StringBuilder()
+    private var lastCommittedWord: String? = null
+    private var currentSuggestions: List<String> = emptyList()
     private var lastLetterTime = 0L
     private var passwordField = false
-    private val recentGesturePoints = mutableListOf<Pair<Float, Float>>()
     private var suggestionRequest = 0
+
+    override fun onCreate() {
+        super.onCreate()
+        serviceScope.launch {
+            val provider = withContext(Dispatchers.IO) {
+                TrieSuggestionProvider.fromAsset(this@GboardCloneImeService, "words_en.txt")
+            }
+            suggestionProvider = provider
+            refreshSuggestions()
+        }
+    }
 
     override fun onCreateInputView(): View {
         val prefs = getSharedPreferences("surekey", Context.MODE_PRIVATE)
         return GboardCloneKeyboardView(
             this,
-            commit = { value ->
-                currentInputConnection?.commitText(value, 1)
-                trackCommittedText(value)
-                if (value.length == 1 && value[0].isLetter()) lastLetterTime = SystemClock.uptimeMillis()
-                refreshSuggestions()
-            },
+            commit = { value -> handleKeyText(value) },
             action = { action ->
                 if (action == "DOUBLE_SPACE") doubleSpace()
                 else if (action == "ENTER") sendEnter()
@@ -50,17 +58,13 @@ class GboardCloneImeService : InputMethodService() {
                 }
             },
             cursor = { delta -> moveCursor(delta) },
-            delete = { whole ->
-                delete(whole)
-                refreshSuggestions()
-            }
+            delete = { whole -> delete(whole) }
         ).also {
             board = it
             it.dark = prefs.getBoolean("dark", true)
             it.showKeyBorders = prefs.getBoolean("show_key_borders", true)
-            it.accent = try {
-                Color.parseColor(prefs.getString("accent_color", "#6750A4"))
-            } catch (_: Exception) { Color.rgb(103, 80, 164) }
+            it.accent = try { Color.parseColor(prefs.getString("accent_color", "#6750A4")) }
+            catch (_: Exception) { Color.rgb(103, 80, 164) }
             it.language = prefs.getString("keyboard_language", "EN") ?: "EN"
         }
     }
@@ -68,16 +72,24 @@ class GboardCloneImeService : InputMethodService() {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         suggestionRequest++
-        committedBuffer.clear()
-        previousCommittedWord = null
+        composingBuffer.clear()
+        currentSuggestions = emptyList()
+        lastCommittedWord = null
+        currentInputConnection?.finishComposingText()
+
         val type = attribute?.inputType ?: 0
-        val cls = type and android.text.InputType.TYPE_MASK_CLASS
-        val variation = type and android.text.InputType.TYPE_MASK_VARIATION
+        val cls = type and InputType.TYPE_MASK_CLASS
+        val variation = type and InputType.TYPE_MASK_VARIATION
         passwordField =
-            (cls == android.text.InputType.TYPE_CLASS_TEXT && variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD) ||
-            (cls == android.text.InputType.TYPE_CLASS_NUMBER && variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD)
-        board?.suggestions = emptyList()
-        board?.mode = if (cls == android.text.InputType.TYPE_CLASS_NUMBER && !passwordField) KeyboardMode.NUMERIC else KeyboardMode.LETTERS
+            (cls == InputType.TYPE_CLASS_TEXT && (
+                variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            )) ||
+            (cls == InputType.TYPE_CLASS_NUMBER &&
+                variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+
+        board?.setSuggestions(emptyList())
+        board?.mode = if (cls == InputType.TYPE_CLASS_NUMBER && !passwordField) KeyboardMode.NUMERIC else KeyboardMode.LETTERS
         val action = attribute?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
         board?.enterLabel = when (action) {
             EditorInfo.IME_ACTION_SEARCH -> "⌕"
@@ -88,84 +100,122 @@ class GboardCloneImeService : InputMethodService() {
             else -> "↵"
         }
         board?.invalidate()
+        if (!passwordField) refreshSuggestions()
+    }
+
+    private fun handleKeyText(value: String) {
+        val ic = currentInputConnection ?: return
+        if (passwordField) {
+            ic.commitText(value, 1)
+            return
+        }
+        if (value.length == 1 && (value[0].isLetter() || value[0] == '\'')) {
+            composingBuffer.append(value)
+            ic.setComposingText(composingBuffer.toString(), 1)
+            lastLetterTime = SystemClock.uptimeMillis()
+            refreshSuggestions()
+            return
+        }
+        if (value.isNotEmpty() && value.all { it.isWhitespace() || it in ".,!?;:…-()[]" }) {
+            commitCurrentWord(value)
+            return
+        }
+        ic.commitText(value, 1)
+        refreshSuggestions()
+    }
+
+    private fun commitCurrentWord(separator: String) {
+        val ic = currentInputConnection ?: return
+        val typed = composingBuffer.toString()
+        val provider = suggestionProvider
+        val correction = if (typed.isNotBlank() && provider != null)
+            provider.pickAutoCommit(typed, currentSuggestions) else null
+        val wordToCommit = correction ?: typed
+        if (typed.isNotEmpty()) {
+            ic.commitText(wordToCommit + separator, 1)
+            provider?.learnWord(wordToCommit, lastCommittedWord)
+            lastCommittedWord = wordToCommit
+        } else if (separator.isNotEmpty()) {
+            ic.commitText(separator, 1)
+        }
+        composingBuffer.clear()
+        currentSuggestions = emptyList()
+        board?.setSuggestions(emptyList())
+        refreshSuggestions()
     }
 
     private fun refreshSuggestions() {
         val view = board ?: return
         if (passwordField || view.mode != KeyboardMode.LETTERS) {
-            view.suggestions = emptyList()
+            currentSuggestions = emptyList()
+            view.setSuggestions(emptyList())
             return
         }
-        val before = currentInputConnection?.getTextBeforeCursor(100, 0)?.toString().orEmpty()
-        val composing = before.takeLastWhile { it.isLetter() || it == '\'' }
-        val previous = if (composing.isNotEmpty()) {
-            before.dropLast(composing.length).trimEnd().takeLastWhile { it.isLetter() || it == '\'' }
-        } else {
-            before.trimEnd().takeLastWhile { it.isLetter() || it == '\'' }
-        }.ifBlank { null }
+        val provider = suggestionProvider ?: return
+        val typed = composingBuffer.toString()
+        val previous = lastCommittedWord
         val request = ++suggestionRequest
         serviceScope.launch {
-            val result = runCatching {
-                suggestionProvider.suggest(composing, previous, 3)
-            }.getOrDefault(emptyList())
+            val results = runCatching { provider.suggest(typed, previous, 3) }.getOrDefault(emptyList())
             if (request == suggestionRequest && board === view && !passwordField) {
-                view.suggestions = result
+                currentSuggestions = results
+                view.setSuggestions(results)
             }
         }
     }
 
-    private fun applySuggestion(word: String) {
+    private fun applySuggestion(selected: String) {
+        if (passwordField) return
         val ic = currentInputConnection ?: return
-        val before = ic.getTextBeforeCursor(100, 0)?.toString().orEmpty()
-        val composing = before.takeLastWhile { it.isLetter() || it == '\'' }
-        if (composing.isNotEmpty()) ic.deleteSurroundingText(composing.length, 0)
-        ic.commitText("$word ", 1)
-        trackCommittedText("$word ")
+        ic.commitText("$selected ", 1)
+        suggestionProvider?.learnWord(selected, lastCommittedWord)
+        lastCommittedWord = selected
+        composingBuffer.clear()
+        currentSuggestions = emptyList()
+        board?.setSuggestions(emptyList())
         refreshSuggestions()
-    }
-
-    private fun trackCommittedText(value: String) {
-        value.forEach { ch ->
-            if (ch.isLetter() || ch == '\'') committedBuffer.append(ch)
-            else if (committedBuffer.isNotEmpty()) {
-                val word = committedBuffer.toString()
-                if (!passwordField) suggestionProvider.learnWord(word, previousCommittedWord)
-                previousCommittedWord = word
-                committedBuffer.clear()
-            }
-        }
     }
 
     private fun doubleSpace() {
         val ic = currentInputConnection ?: return
         if (SystemClock.uptimeMillis() - lastLetterTime > 300) {
-            ic.commitText(" ", 1)
-            refreshSuggestions()
+            commitCurrentWord(" ")
             return
         }
         if (ic.getTextBeforeCursor(1, 0)?.toString() == " ") {
             ic.deleteSurroundingText(1, 0)
             ic.commitText(". ", 1)
             board?.shifted = true
-        } else ic.commitText(" ", 1)
+        } else commitCurrentWord(" ")
         refreshSuggestions()
     }
 
     private fun sendEnter() {
         val ic = currentInputConnection ?: return
+        if (composingBuffer.isNotEmpty()) commitCurrentWord("")
         val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
         if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) ic.performEditorAction(action)
         else ic.commitText("\n", 1)
-        board?.suggestions = emptyList()
+        currentSuggestions = emptyList()
+        board?.setSuggestions(emptyList())
     }
 
     private fun delete(whole: Boolean) {
         val ic = currentInputConnection ?: return
-        if (whole) {
+        if (composingBuffer.isNotEmpty()) {
+            if (whole) composingBuffer.clear()
+            else composingBuffer.deleteCharAt(composingBuffer.lastIndex)
+            if (composingBuffer.isNotEmpty()) ic.setComposingText(composingBuffer.toString(), 1)
+            else {
+                ic.setComposingText("", 1)
+                ic.finishComposingText()
+            }
+        } else if (whole) {
             val before = ic.getTextBeforeCursor(120, 0)?.toString().orEmpty()
             val count = before.takeLastWhile { !it.isWhitespace() }.length
             if (count > 0) ic.deleteSurroundingText(count, 0)
         } else ic.deleteSurroundingText(1, 0)
+        refreshSuggestions()
     }
 
     private fun moveCursor(delta: Int) {
@@ -175,19 +225,26 @@ class GboardCloneImeService : InputMethodService() {
             currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
             currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
         }
+        composingBuffer.clear()
+        currentInputConnection?.finishComposingText()
         refreshSuggestions()
     }
 
     private fun pasteClipboard() {
         val manager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         val clip = try { manager.primaryClip } catch (_: SecurityException) { null } ?: return
-        if (clip.itemCount > 0) currentInputConnection?.commitText(clip.getItemAt(0).coerceToText(this), 1)
+        if (clip.itemCount > 0) {
+            composingBuffer.clear()
+            currentInputConnection?.finishComposingText()
+            currentInputConnection?.commitText(clip.getItemAt(0).coerceToText(this), 1)
+        }
         refreshSuggestions()
     }
 
     override fun onFinishInput() {
         suggestionRequest++
-        recentGesturePoints.clear()
+        composingBuffer.clear()
+        currentSuggestions = emptyList()
         super.onFinishInput()
     }
 
