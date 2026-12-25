@@ -67,6 +67,17 @@ class SettingsActivity : Activity() {
         refreshStyle()
         wrap.addView(styleButton)
 
+        section("KEYBOARD THEME")
+        val themeButton = Button(this)
+        fun refreshTheme() { themeButton.text = "Keyboard background: " + if (prefs.getBoolean("dark", true)) "Dark" else "Light" + " • Tap to change" }
+        themeButton.setOnClickListener {
+            prefs.edit().putBoolean("dark", !prefs.getBoolean("dark", true)).apply()
+            refreshTheme()
+            saveToast("Theme saved. Reopen the keyboard to apply it.")
+        }
+        refreshTheme()
+        wrap.addView(themeButton)
+
         section("KEYBOARD COLOURS")
         wrap.addView(text("Choose an accent colour for highlighted keys and controls.", 14f, 0xFFB8C2D1.toInt()))
         val palette = listOf(
