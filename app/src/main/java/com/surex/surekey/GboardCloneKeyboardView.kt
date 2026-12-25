@@ -77,7 +77,7 @@ class GboardCloneKeyboardView(ctx:Context,
   if(listening){p.color=fg;p.textSize=dp(14f);p.textAlign=Paint.Align.CENTER;c.drawText("Listening…",width/2f,h/2f,p);p.color=accent;c.drawRoundRect(RectF(width*.38f,h-dp(5f),width*.62f,h-dp(2f)),dp(2f),dp(2f),p);return}
   if (suggestions.isNotEmpty()) {
    val w = (width - 2*x) / 3f
-   suggestions.take(3).forEachIndexed { i, word ->
+   listOfNotNull(suggestions.getOrNull(1), suggestions.getOrNull(0), suggestions.getOrNull(2)).forEachIndexed { i, word ->
     val r = RectF(x+i*w+dp(3f), dp(3f), x+(i+1)*w-dp(3f), h-dp(3f))
     if (i == 1) { p.color = modifier; c.drawRoundRect(r, dp(12f), dp(12f), p) }
     p.color = fg; p.textSize = dp(16f); p.textAlign = Paint.Align.CENTER
