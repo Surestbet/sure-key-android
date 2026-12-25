@@ -23,6 +23,9 @@ class GboardCloneKeyboardView(ctx:Context,
  var dark=true; set(v){field=v;invalidate()}
  var accent=Color.rgb(103,80,164); set(v){field=v;invalidate()}
  var language="EN"; var enterLabel="↵"
+ var suggestions: List<String> = emptyList()
+    set(value) { field = value.take(3); invalidate() }
+ private var suggestionHits = mutableListOf<Pair<String, RectF>>()
  private data class Hit(val key:KeySpec,val rect:RectF)
  private val hits= mutableListOf<Hit>()
  private val pointers=mutableMapOf<Int,Hit>()
@@ -59,6 +62,21 @@ class GboardCloneKeyboardView(ctx:Context,
   drawBottom(c,y,height-pad,pad,gap)
  }
  private fun drawToolbar(c:Canvas,x:Float,h:Float){
+  suggestionHits.clear()
+  if (suggestions.isNotEmpty()) {
+   val w = (width - 2*x) / 3f
+   suggestions.take(3).forEachIndexed { i, word ->
+    val r = RectF(x+i*w+dp(3f), dp(3f), x+(i+1)*w-dp(3f), h-dp(3f))
+    if (i == 1) { p.color = modifier; c.drawRoundRect(r, dp(12f), dp(12f), p) }
+    p.color = fg; p.textSize = dp(16f); p.textAlign = Paint.Align.CENTER
+    c.drawText(word, r.centerX(), r.centerY()-(p.ascent()+p.descent())/2, p)
+    suggestionHits.add(word to r)
+   }
+   suggestionHits.forEach { (word, rect) ->
+    hits.add(Hit(KeySpec(word, kind=KeyKind.TOOLBAR), rect))
+   }
+   return
+  }
   val labels=listOf("☻","▤","⚙","⋯");val w=(width-2*x)/4
   labels.forEachIndexed{i,s->
    val r=RectF(x+i*w+dp(4f),dp(3f),x+(i+1)*w-dp(4f),h-dp(3f))
@@ -113,7 +131,7 @@ class GboardCloneKeyboardView(ctx:Context,
  }
  private fun dispatch(k:KeySpec){
   when(k.kind){
-   KeyKind.TOOLBAR->toolbar(k.label)
+   KeyKind.TOOLBAR->toolbar(if (suggestions.contains(k.label)) "SUGGEST:${k.label}" else k.label)
    KeyKind.SPACE->{val now=SystemClock.uptimeMillis();if(now-spaceTap<300)action("DOUBLE_SPACE")else commit(" ");spaceTap=now}
    KeyKind.ACTION->action("ENTER")
    KeyKind.MODIFIER->when(k.label){
