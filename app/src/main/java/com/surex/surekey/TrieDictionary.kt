@@ -50,7 +50,9 @@ class TrieDictionary {
         }
     }
 
-    fun frequencyOf(rawWord: String): Int = findNode(rawWord.trim().lowercase())?.frequency ?: 0\n\n    fun containsExact(rawWord: String): Boolean =
+    fun frequencyOf(rawWord: String): Int = findNode(rawWord.trim().lowercase())?.frequency ?: 0
+
+    fun containsExact(rawWord: String): Boolean =
         findNode(rawWord.trim().lowercase())?.word != null
 
     fun query(rawInput: String, maxResults: Int = 3): List<String> {
