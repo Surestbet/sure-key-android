@@ -19,8 +19,8 @@ class SureKeyService : InputMethodService() {
     private var suggestions: LinearLayout? = null
     private val typed = StringBuilder()
     private var dark = true
-    private var keyHeight = 62
-    private var keyTextSize = 21f
+    private var keyHeight = 82
+    private var keyTextSize = 28f
     private val words = listOf("hello","please","thanks","because","tomorrow","meeting","business","beautiful","good","morning","evening","how","are","you","going","there","people","money","love","work","sure","okay","abeg","wetin","dey","howfar","no wahala","I go come","make we go","e don do","how far")
     private val pidgin = mapOf("hello" to listOf("How far?","How you dey?"), "please" to listOf("Abeg","Abeg na"), "what" to listOf("Wetin?","Wetin dey happen?"), "how" to listOf("How far?","How body?"), "thanks" to listOf("I appreciate am","God bless you"), "okay" to listOf("No wahala","E good"))
     private val emojis = listOf("😀","😂","🥰","😍","🙏","🔥","❤️","👍","😭","🤣","🎉","💯","😎","🤝","✨","😊")
@@ -28,10 +28,11 @@ class SureKeyService : InputMethodService() {
     override fun onCreateInputView(): View {
         val prefs = getSharedPreferences("surekey", MODE_PRIVATE)
         dark = prefs.getBoolean("dark", true)
-        when (prefs.getString("key_size", "large")) {
-            "small" -> { keyHeight = 52; keyTextSize = 18f }
-            "medium" -> { keyHeight = 58; keyTextSize = 20f }
-            else -> { keyHeight = 64; keyTextSize = 22f }
+        // Heights are dp and are converted to pixels for the Android layout.
+        when (prefs.getString("key_size", "extra_large")) {
+            "medium" -> { keyHeight = 68; keyTextSize = 23f }
+            "large" -> { keyHeight = 76; keyTextSize = 26f }
+            else -> { keyHeight = 82; keyTextSize = 28f }
         }
         val bg = if (dark) 0xFF182235.toInt() else 0xFFE9EEF5.toInt()
         root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(5,6,5,8); setBackgroundColor(bg) }
@@ -46,12 +47,16 @@ class SureKeyService : InputMethodService() {
     private fun button(label:String, action:()->Unit, weight:Float=1f, height:Int=keyHeight): Button {
         val fg = if(dark) Color.WHITE else 0xFF172033.toInt()
         return Button(this).apply {
-            text=label; textSize=if(label.length>3) 12f else keyTextSize; setTextColor(fg)
+            text=label; textSize=if(label.length>3) 14f else keyTextSize; setTextColor(fg)
             isAllCaps=false; minWidth=0; minimumWidth=0; minHeight=0; minimumHeight=0
             setPadding(2,2,2,2)
             background=GradientDrawable().apply { cornerRadius=14f; setColor(if(dark) 0xFF2A3952.toInt() else Color.WHITE) }
             setOnClickListener { action() }
-            layoutParams=LinearLayout.LayoutParams(0,height,weight).apply { setMargins(2,3,2,3) }
+            val heightPx = (height * resources.displayMetrics.density).toInt()
+            layoutParams=LinearLayout.LayoutParams(0,heightPx,weight).apply {
+                val margin = (3 * resources.displayMetrics.density).toInt()
+                setMargins(margin, margin, margin, margin)
+            }
         }
     }
 
