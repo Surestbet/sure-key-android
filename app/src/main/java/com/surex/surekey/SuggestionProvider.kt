@@ -1,47 +1,77 @@
 package com.surex.surekey
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * Supplies up to three candidates for the active composing word.
- * The first candidate is the preferred (center) suggestion.
+ * Offline suggestions with lightweight next-word learning.
+ * Bigram counts are kept in memory for the current keyboard process.
  */
-interface SuggestionProvider {
-    suspend fun suggest(
-        composingWord: String,
-        previousWord: String? = null,
-        maxResults: Int = 3
-    ): List<String>
-
-    fun learnWord(word: String, previousWord: String? = null)
-}
-
-/** Dictionary-backed offline provider. User-learned words are boosted in memory. */
-class OfflineSuggestionProvider(
+class TrieSuggestionProvider(
     private val dictionary: TrieDictionary
 ) : SuggestionProvider {
+
+    private val bigrams = HashMap<String, HashMap<String, Int>>()
+
     override suspend fun suggest(
         composingWord: String,
         previousWord: String?,
         maxResults: Int
-    ): List<String> = dictionary.query(composingWord, maxResults.coerceIn(1, 3))
+    ): List<String> = withContext(Dispatchers.Default) {
+        val limit = maxResults.coerceIn(1, 3)
+        if (composingWord.isBlank()) {
+            val previous = previousWord?.trim()?.lowercase()
+                ?.takeIf { it.isNotEmpty() } ?: return@withContext emptyList()
+            return@withContext synchronized(bigrams) {
+                bigrams[previous]
+                    ?.entries
+                    ?.sortedByDescending { it.value }
+                    ?.take(limit)
+                    ?.map { it.key }
+                    .orEmpty()
+            }
+        }
+        dictionary.query(composingWord, limit)
+    }
 
     override fun learnWord(word: String, previousWord: String?) {
-        dictionary.boost(word)
+        val clean = word.trim().lowercase()
+        if (clean.length < 2 || !clean.all { it.isLetter() || it == '\'' }) return
+
+        dictionary.boost(clean)
+
+        val previous = previousWord?.trim()?.lowercase()
+        if (!previous.isNullOrEmpty() && previous.length >= 2) {
+            synchronized(bigrams) {
+                val nextWords = bigrams.getOrPut(previous) { HashMap() }
+                nextWords[clean] = (nextWords[clean] ?: 0) + 1
+            }
+        }
+    }
+
+    /** Returns a correction only for an unknown word with an available candidate. */
+    fun pickAutoCommit(typedWord: String, candidates: List<String>): String? {
+        if (typedWord.length < 2 || candidates.isEmpty()) return null
+        if (dictionary.containsExact(typedWord)) return null
+        return candidates.first()
     }
 
     companion object {
-        fun fromAssets(context: Context, assetName: String = "dictionary.txt"): OfflineSuggestionProvider {
+        fun fromAsset(
+            context: Context,
+            assetName: String = "dictionary.txt"
+        ): TrieSuggestionProvider {
             val dictionary = TrieDictionary()
             runCatching {
                 context.assets.open(assetName).use(dictionary::loadFromStream)
             }
-            return OfflineSuggestionProvider(dictionary)
+            return TrieSuggestionProvider(dictionary)
         }
     }
 }
 
-/** Safe default until a dictionary-backed provider is constructed. */
+/** Safe fallback for callers that do not have a dictionary. */
 object NoOpSuggestionProvider : SuggestionProvider {
     override suspend fun suggest(
         composingWord: String,
@@ -50,4 +80,33 @@ object NoOpSuggestionProvider : SuggestionProvider {
     ): List<String> = emptyList()
 
     override fun learnWord(word: String, previousWord: String?) = Unit
+}
+
+/** Backwards-compatible dictionary provider name. */
+class OfflineSuggestionProvider(
+    private val dictionary: TrieDictionary
+) : SuggestionProvider {
+    private val delegate = TrieSuggestionProvider(dictionary)
+
+    override suspend fun suggest(
+        composingWord: String,
+        previousWord: String?,
+        maxResults: Int
+    ): List<String> = delegate.suggest(composingWord, previousWord, maxResults)
+
+    override fun learnWord(word: String, previousWord: String?) =
+        delegate.learnWord(word, previousWord)
+
+    companion object {
+        fun fromAssets(
+            context: Context,
+            assetName: String = "dictionary.txt"
+        ): OfflineSuggestionProvider {
+            val dictionary = TrieDictionary()
+            runCatching {
+                context.assets.open(assetName).use(dictionary::loadFromStream)
+            }
+            return OfflineSuggestionProvider(dictionary)
+        }
+    }
 }
