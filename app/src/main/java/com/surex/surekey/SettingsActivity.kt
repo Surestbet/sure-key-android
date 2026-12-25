@@ -7,6 +7,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
 
@@ -25,43 +28,126 @@ class SettingsActivity : Activity() {
             setPadding(24, 28, 24, 24)
             setBackgroundColor(0xFF101827.toInt())
         }
-        fun text(s: String, size: Float, color: Int = 0xFFFFFFFF.toInt()) =
+        fun text(s: String, size: Float, color: Int = Color.WHITE) =
             TextView(this).apply { text = s; textSize = size; setTextColor(color); setPadding(0, 10, 0, 10) }
+        fun section(name: String) { wrap.addView(text(name, 20f, 0xFFFFC857.toInt())) }
+        fun saveToast(message: String = "Saved. Reopen the keyboard to apply changes.") {
+            prefs.edit().apply()
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        }
 
         wrap.addView(text("SURE KEY", 32f, 0xFFFFC857.toInt()))
-        wrap.addView(text("Your keyboard. Your style. Your words.", 17f))
-        wrap.addView(text("QUICK SETUP", 20f, 0xFFFFC857.toInt()))
-        wrap.addView(text("Tap the button below. Android will guide you through enabling SURE KEY and choosing it as your keyboard.", 15f, 0xFFB8C2D1.toInt()))
-
+        wrap.addView(text("Your keyboard. Your style. Your words.", 16f, 0xFFB8C2D1.toInt()))
+        section("QUICK SETUP")
+        wrap.addView(text("Enable SURE KEY in Android settings, then choose it as your keyboard.", 14f, 0xFFB8C2D1.toInt()))
         wrap.addView(Button(this).apply {
             text = "SET UP SURE KEY"
-            textSize = 18f
             setOnClickListener {
-                if (isSureKeyEnabled()) {
-                    (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
-                } else {
+                if (isSureKeyEnabled()) (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+                else {
                     startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
                     Toast.makeText(this@SettingsActivity, "Turn on SURE KEY, return here, then tap SET UP SURE KEY again.", Toast.LENGTH_LONG).show()
                 }
             }
         })
 
-        wrap.addView(text("Keyboard size", 20f, 0xFFFFC857.toInt()))
+        section("KEYBOARD INTERFACE")
+        wrap.addView(text("Choose how your keys look. Box gives you square keys; Soft and Rounded have curved corners.", 14f, 0xFFB8C2D1.toInt()))
+        val styleButton = Button(this)
+        fun refreshStyle() {
+            val style = prefs.getString("key_style", "box") ?: "box"
+            styleButton.text = "Key shape: " + when (style) { "rounded" -> "Rounded"; "soft" -> "Soft corners"; else -> "Box / Square" } + " • Tap to change"
+        }
+        styleButton.setOnClickListener {
+            val next = when (prefs.getString("key_style", "box")) { "box" -> "soft"; "soft" -> "rounded"; else -> "box" }
+            prefs.edit().putString("key_style", next).apply()
+            refreshStyle()
+            saveToast()
+        }
+        refreshStyle()
+        wrap.addView(styleButton)
+
+        section("KEYBOARD COLOURS")
+        wrap.addView(text("Choose an accent colour for highlighted keys and controls.", 14f, 0xFFB8C2D1.toInt()))
+        val palette = listOf(
+            "Ocean blue" to "#0A84FF", "Purple" to "#9B59B6", "Green" to "#20A464",
+            "Red" to "#E74C3C", "Orange" to "#F39C12", "Pink" to "#E84393",
+            "Teal" to "#00A6A6", "Gold" to "#D4A017"
+        )
+        palette.forEach { (name, hex) ->
+            wrap.addView(Button(this).apply {
+                text = "$name  $hex"
+                setOnClickListener {
+                    prefs.edit().putString("accent_color", hex).apply()
+                    saveToast("$name selected.")
+                }
+            })
+        }
+
+        section("CUSTOM COLOUR")
+        wrap.addView(text("Adjust red, green and blue to create your own accent colour.", 14f, 0xFFB8C2D1.toInt()))
+        val preview = TextView(this).apply {
+            text = "SURE KEY colour preview"
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(12, 14, 12, 14)
+        }
+        val channels = intArrayOf(10, 132, 255)
+        val bars = mutableListOf<SeekBar>()
+        listOf("Red", "Green", "Blue").forEachIndexed { index, label ->
+            wrap.addView(text(label, 14f, 0xFFB8C2D1.toInt()))
+            bars.add(SeekBar(this).apply {
+                max = 255
+                progress = channels[index]
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
+                        channels[index] = value
+                        preview.setBackgroundColor(Color.rgb(channels[0], channels[1], channels[2]))
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                })
+            }.also { wrap.addView(it) })
+        }
+        preview.setBackgroundColor(Color.rgb(channels[0], channels[1], channels[2]))
+        wrap.addView(preview)
+        wrap.addView(Button(this).apply {
+            text = "SAVE MY CUSTOM COLOUR"
+            setOnClickListener {
+                val hex = String.format("#%02X%02X%02X", channels[0], channels[1], channels[2])
+                prefs.edit().putString("accent_color", hex).apply()
+                saveToast("Your custom colour has been saved.")
+            }
+        })
+
+        section("SPELLING & WORD CORRECTION")
+        val correction = CheckBox(this).apply {
+            text = "Show spelling corrections in the suggestion bar"
+            setTextColor(Color.WHITE)
+            buttonTintList = android.content.res.ColorStateList.valueOf(0xFFFFC857.toInt())
+            isChecked = prefs.getBoolean("correction_enabled", true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("correction_enabled", checked).apply()
+                saveToast(if (checked) "Spelling suggestions enabled." else "Spelling suggestions disabled.")
+            }
+        }
+        wrap.addView(correction)
+        wrap.addView(text("When Android has a spell-checking service available, SURE KEY will show suggested corrections above the keys. Tap a suggestion to replace the misspelled word. Available suggestions depend on the language and spell-checker installed on your phone.", 13f, 0xFFB8C2D1.toInt()))
+
+        section("KEY SIZE")
         val sizeButton = Button(this)
-        fun refreshSizeLabel() {
+        fun refreshSize() {
             val size = prefs.getString("key_size", "extra_large") ?: "extra_large"
             sizeButton.text = "Key size: " + size.replace('_', ' ').split(' ').joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } } + " • Tap to change"
         }
         sizeButton.setOnClickListener {
-            val current = prefs.getString("key_size", "extra_large") ?: "extra_large"
-            val next = when (current) { "extra_large" -> "large"; "large" -> "medium"; else -> "extra_large" }
+            val next = when (prefs.getString("key_size", "extra_large")) { "extra_large" -> "large"; "large" -> "medium"; else -> "extra_large" }
             prefs.edit().putString("key_size", next).apply()
-            refreshSizeLabel()
-            Toast.makeText(this, "Size saved. Close and reopen the keyboard to apply it.", Toast.LENGTH_LONG).show()
+            refreshSize()
+            saveToast()
         }
-        refreshSizeLabel()
+        refreshSize()
         wrap.addView(sizeButton)
-        wrap.addView(text("Extra Large is selected by default. You can change this at any time.", 14f, 0xFFB8C2D1.toInt()))
 
         wrap.addView(Button(this).apply {
             text = "Allow microphone for voice typing"
@@ -71,10 +157,8 @@ class SettingsActivity : Activity() {
                 else Toast.makeText(this@SettingsActivity, "Microphone permission is already allowed", Toast.LENGTH_SHORT).show()
             }
         })
-
-        wrap.addView(text("Included features", 18f, 0xFFFFC857.toInt()))
-        wrap.addView(text("• Nigerian Pidgin suggestions\n• Emoji panel and colour themes\n• Basic text correction\n• Voice typing (device speech service)\n• Clipboard paste\n• Quick writing tools", 15f))
-        wrap.addView(text("Privacy: this starter keyboard does not send typed text to a server. Voice recognition depends on your Android speech provider. Some advanced features are still being developed.", 13f, 0xFFB8C2D1.toInt()))
+        section("FEATURES & PRIVACY")
+        wrap.addView(text("• Nigerian Pidgin suggestions\n• Emoji panel and clipboard history\n• Spelling suggestions (device spell checker)\n• Voice typing (device speech service)\n• Custom keyboard colours and shapes\n\nPrivacy: SURE KEY does not send typed text to a server. Spelling suggestions use the Android spell-checking service when available.", 14f, 0xFFB8C2D1.toInt()))
         setContentView(ScrollView(this).apply { addView(wrap) })
     }
 }
