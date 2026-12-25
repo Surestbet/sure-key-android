@@ -70,7 +70,7 @@ class EmojiGifPanelView(
     private fun filterCategory(category:String) {
         grid.adapter=emojiAdapter
         val recent=prefs.getString("recent_emojis","").orEmpty().split("|").filter(String::isNotBlank)
-        val items=if(category=="Recent") recent.map { it to "recent" } else all.filter { it.second.contains(category.lowercase().removeSuffix("s")) }
+        val items=if(category=="Recent") recent.map { it to "recent" } else all.filter { it.second.contains(category.lowercase()) }
         emojiAdapter.submit(if(items.isEmpty() && category=="Recent") all.take(80) else items)
     }
     private class EmojiAdapter(private val click:(String)->Unit):RecyclerView.Adapter<Holder>() {
