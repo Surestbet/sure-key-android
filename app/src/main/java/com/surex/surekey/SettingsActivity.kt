@@ -67,6 +67,18 @@ class SettingsActivity : Activity() {
         refreshStyle()
         wrap.addView(styleButton)
 
+        section("KEYBOARD PREFERENCES")
+        val borders = CheckBox(this).apply {
+            text = "Show key borders"
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("show_key_borders", true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("show_key_borders", checked).apply()
+                saveToast("Key border preference saved.")
+            }
+        }
+        wrap.addView(borders)
+
         section("KEYBOARD THEME")
         val themeButton = Button(this)
         fun refreshTheme() { themeButton.text = "Keyboard background: " + if (prefs.getBoolean("dark", true)) "Dark" else "Light" + " • Tap to change" }
