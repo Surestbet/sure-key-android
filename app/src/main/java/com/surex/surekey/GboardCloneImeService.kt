@@ -12,13 +12,16 @@ import android.widget.Toast
 
 class GboardCloneImeService:InputMethodService(){
  private var board:GboardCloneKeyboardView?=null
+ private val suggestionProvider by lazy { OfflineSuggestionProvider.fromAssets(this) }
+ private val committedBuffer = StringBuilder()
+ private var previousCommittedWord: String? = null
  private var lastLetterTime=0L
  private var passwordField=false
  private val recentGesturePoints= mutableListOf<Pair<Float,Float>>()
  override fun onCreateInputView():View{
   val prefs=getSharedPreferences("surekey",Context.MODE_PRIVATE)
   return GboardCloneKeyboardView(this,
-   commit={v->currentInputConnection?.commitText(v,1);if(v.length==1&&v[0].isLetter())lastLetterTime=SystemClock.uptimeMillis()},
+   commit={v->currentInputConnection?.commitText(v,1);trackCommittedText(v);if(v.length==1&&v[0].isLetter())lastLetterTime=SystemClock.uptimeMillis()},
    action={a->if(a=="DOUBLE_SPACE")doubleSpace()else if(a=="ENTER")sendEnter()},
    toolbar={a->when(a){
     "⚙"->startActivity(Intent(this,SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -45,6 +48,17 @@ class GboardCloneImeService:InputMethodService(){
   val action=attribute?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)?:EditorInfo.IME_ACTION_NONE
   board?.enterLabel=when(action){EditorInfo.IME_ACTION_SEARCH->"⌕";EditorInfo.IME_ACTION_GO->"Go";EditorInfo.IME_ACTION_SEND->"➤";EditorInfo.IME_ACTION_NEXT->"→";EditorInfo.IME_ACTION_DONE->"✓";else->"↵"}
   board?.invalidate()
+ }
+ private fun trackCommittedText(value:String){
+  value.forEach { ch ->
+   if(ch.isLetter() || ch == '\'') committedBuffer.append(ch)
+   else if(committedBuffer.isNotEmpty()){
+    val word=committedBuffer.toString()
+    if(!passwordField) suggestionProvider.learnWord(word,previousCommittedWord)
+    previousCommittedWord=word
+    committedBuffer.clear()
+   }
+  }
  }
  private fun doubleSpace(){
   val ic=currentInputConnection?:return
