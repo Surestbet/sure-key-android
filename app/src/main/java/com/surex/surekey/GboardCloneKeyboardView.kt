@@ -24,7 +24,8 @@ class GboardCloneKeyboardView(ctx:Context,
  var accent=Color.rgb(103,80,164); set(v){field=v;invalidate()}
  var language="EN"; var enterLabel="↵"
  var suggestions: List<String> = emptyList()
-    set(value) { field = value.take(3); invalidate() }
+    private set
+ fun setSuggestions(value: List<String>) { suggestions = value.take(3); invalidate() }
  private var suggestionHits = mutableListOf<Pair<String, RectF>>()
  private data class Hit(val key:KeySpec,val rect:RectF)
  private val hits= mutableListOf<Hit>()
