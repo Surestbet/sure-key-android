@@ -296,7 +296,7 @@ class SureKeyService : InputMethodService() {
         val active = shiftOn || capsLock
         val color = if (active) accentColor else if (dark) 0xFF55565D.toInt() else 0xFFAEB5C0.toInt()
         val shape = GradientDrawable().apply {
-            cornerRadius = dp(9).toFloat()
+            cornerRadius = when (keyStyle) { "rounded" -> dp(15).toFloat(); "soft" -> dp(6).toFloat(); else -> dp(1).toFloat() }
             setColor(color)
         }
         button.background = RippleDrawable(
