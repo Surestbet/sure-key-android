@@ -32,7 +32,7 @@ object KeyboardLayouts {
                 listOf(first, second, third)
             }
             KeyboardMode.SYMBOLS -> listOf(
-                "1234567890".map { KeySpec(it, kind = KeyKind.NUMBER) },
+                "1234567890".map { KeySpec(it.toString(), kind = KeyKind.NUMBER) },
                 listOf("@", "#", "$", "%", "&", "-", "+", "(", ")").map { KeySpec(it) },
                 listOf(KeySpec("=\\<", kind = KeyKind.MODIFIER, weight = 1.5f)) +
                     listOf("*", "\"", "'", ":", ";", "!", "?").map { KeySpec(it) } +
