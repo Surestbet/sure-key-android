@@ -98,7 +98,7 @@ class GboardCloneKeyboardView(ctx:Context,
    MotionEvent.ACTION_MOVE->{
     for(i in 0 until e.pointerCount){val h=pointers[e.getPointerId(i)]?:continue
      if(h.key.kind==KeyKind.SPACE&&abs(e.getX(i)-spaceX)>dp(12f)){val d=e.getX(i)-spaceX;cursor((d/dp(12f)).toInt());spaceX=e.getX(i);spaceDrag=true}
-     if(activeLong===h&&popup!=null&&h.key.accents.isNotEmpty())accentIndex=((e.getX(i)-h.rect.left)/h.rect.width*h.key.accents.size).toInt().coerceIn(0,h.key.accents.lastIndex)
+     if(activeLong===h&&popup!=null&&h.key.accents.isNotEmpty())accentIndex=((e.getX(i)-h.rect.left)/h.rect.width()*h.key.accents.size).toInt().coerceIn(0,h.key.accents.lastIndex)
     };return true
    }
    MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_UP->{
