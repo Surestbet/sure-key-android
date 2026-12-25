@@ -40,17 +40,17 @@ class EmojiGifPanelView(
                 setOnClickListener { when(label) { "ABC" -> onClose(); "GIF" -> showGifs(); else -> showEmoji() } }
             },LayoutParams(0,dp(42),1f))
         }
-        addView(tabs,LayoutParams(MATCH_PARENT,dp(44)))
+        addView(tabs,LayoutParams(LayoutParams.MATCH_PARENT,dp(44)))
         search.hint="Search emoji";search.setSingleLine(true);search.setTextColor(Color.WHITE);search.setHintTextColor(Color.LTGRAY)
-        addView(search,LayoutParams(MATCH_PARENT,dp(40)))
+        addView(search,LayoutParams(LayoutParams.MATCH_PARENT,dp(40)))
         val categoryScroll=HorizontalScrollView(context)
         val categoryRow=LinearLayout(context).apply { orientation=HORIZONTAL }
         listOf("Recent","Smileys","People","Animals","Food","Travel","Objects","Symbols").forEach { category ->
             categoryRow.addView(Button(context).apply { text=category;setOnClickListener { filterCategory(category) } })
         }
-        categoryScroll.addView(categoryRow);addView(categoryScroll,LayoutParams(MATCH_PARENT,dp(40)))
+        categoryScroll.addView(categoryRow);addView(categoryScroll,LayoutParams(LayoutParams.MATCH_PARENT,dp(40)))
         grid.layoutManager=GridLayoutManager(context,8);grid.adapter=emojiAdapter
-        addView(grid,LayoutParams(MATCH_PARENT,0,1f))
+        addView(grid,LayoutParams(LayoutParams.MATCH_PARENT,0,1f))
         search.addTextChangedListener(object:android.text.TextWatcher {
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int)=Unit
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {
