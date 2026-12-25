@@ -12,7 +12,7 @@ import android.widget.Toast
 
 class GboardCloneImeService:InputMethodService(){
  private var board:GboardCloneKeyboardView?=null
- private val suggestionProvider by lazy { OfflineSuggestionProvider.fromAssets(this) }
+ private val suggestionProvider by lazy { TrieSuggestionProvider.fromAsset(this) }
  private val committedBuffer = StringBuilder()
  private var previousCommittedWord: String? = null
  private var lastLetterTime=0L
