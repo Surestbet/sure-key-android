@@ -130,7 +130,7 @@ class SureKeyService : InputMethodService() {
                 else -> keyTextSize
             }
             setTextColor(if (active) Color.WHITE else foreground)
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            typeface = Typeface.create("serif", Typeface.BOLD)
             isAllCaps = false
             minWidth = 0
             minimumWidth = 0
@@ -193,10 +193,36 @@ class SureKeyService : InputMethodService() {
     }
 
     private fun addToolbar() {
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val items = listOf("✨" to { localFix() }, "Pidgin" to { insertPhrase("How far?") }, "😀" to { toggleEmojiPanel() }, "🎙" to { startVoice() }, "📋" to { toggleClipboardPanel() }, "⚙" to { openSettings() })
-        items.forEach { (label, action) -> bar.addView(makeKey(label, 1f, 38, special = true, action = action)) }
-        root?.addView(bar)
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(3), dp(8), dp(7))
+        }
+        val items = listOf(
+            "▦" to { toggleToolsPanel() },
+            "⚙" to { openSettings() },
+            "文" to { insertPhrase(" ") },
+            "▤" to { toggleClipboardPanel() },
+            "🎙" to { startVoice() }
+        )
+        items.forEachIndexed { index, item ->
+            val (label, action) = item
+            val button = makeKey(label, 1f, 54, special = index == 1, active = index == 1, action = action)
+            button.textSize = if (label == "🎙") 27f else 31f
+            button.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            button.background = if (index == 1) GradientDrawable().apply {
+                cornerRadius = dp(24).toFloat()
+                setColor(if (dark) 0xFF41434B.toInt() else 0xFFB8C0CE.toInt())
+            } else android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+            bar.addView(button, LinearLayout.LayoutParams(0, dp(64), 1f).apply {
+                setMargins(dp(4), 0, dp(4), 0)
+            })
+        }
+        root?.addView(bar, LinearLayout.LayoutParams(-1, dp(72)))
+    }
+
+    private fun toggleToolsPanel() {
+        insertPhrase("How far? ")
     }
 
     private fun addRow(labels: List<Pair<String, Float>>, height: Int = keyHeightDp) {
@@ -236,17 +262,51 @@ class SureKeyService : InputMethodService() {
         } else {
             listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
         }
-        addRow(letters[0].map { it.toString() to 1f })
-        addRow(listOf(" " to 0.35f) + letters[1].map { it.toString() to 1f } + listOf(" " to 0.35f))
-        val third = listOf("⇧" to 1.45f) + letters[2].map { it.toString() to 1f } + listOf("⌫" to 1.45f)
+        val digitHints = "1234567890"
+        addRow(letters[0].mapIndexed { index, ch -> (if (symbols) ch.toString() else ch.uppercaseChar().toString() + digitHints[index]) to 1f })
+        addRow(listOf(" " to 0.35f) + letters[1].map { it.toString().uppercase(Locale.ROOT) to 1f } + listOf(" " to 0.35f))
+        val third = listOf("⇧" to 1.45f) + letters[2].map { it.toString().uppercase(Locale.ROOT) to 1f } + listOf("⌫" to 1.45f)
         addRow(third)
         val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        bottom.addView(makeKey(if (symbols) "ABC" else "?123", 1.35f, keyHeightDp, true) { symbols = !symbols; rebuildKeyboard() })
-        bottom.addView(makeKey(",", 0.8f) { key(",") })
-        bottom.addView(makeKey("English · NG", 3.8f) { key(" ") })
-        bottom.addView(makeKey(".", 0.8f) { key(".") })
-        bottom.addView(makeKey("↵", 1.25f, keyHeightDp, true) { handleEnter() })
+        bottom.addView(makeKey(if (symbols) "ABC" else "?123", 1.25f, keyHeightDp, true) { symbols = !symbols; rebuildKeyboard() })
+        bottom.addView(makeEmojiCommaKey(0.9f))
+        bottom.addView(makeKey("EN • FR", 3.7f, keyHeightDp) { key(" ") })
+        bottom.addView(makeKey(".", 0.8f, keyHeightDp, true) { key(".") })
+        bottom.addView(makeKey("↵", 1.35f, keyHeightDp, true) { handleEnter() })
         root?.addView(bottom)
+    }
+
+    private fun makeEmojiCommaKey(weight: Float): View {
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = dp(1).toFloat()
+                setColor(if (dark) 0xFF3B3C43.toInt() else Color.WHITE)
+            }
+        }
+        val emoji = TextView(this).apply {
+            text = "☻"
+            textSize = 21f
+            gravity = Gravity.CENTER
+            setTextColor(if (dark) Color.WHITE else 0xFF20232B.toInt())
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            setOnClickListener { toggleEmojiPanel() }
+        }
+        val comma = TextView(this).apply {
+            text = ","
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(if (dark) Color.WHITE else 0xFF20232B.toInt())
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            setOnClickListener { key(",") }
+        }
+        column.addView(emoji)
+        column.addView(comma)
+        column.layoutParams = LinearLayout.LayoutParams(0, dp(keyHeightDp), weight).apply {
+            setMargins(dp(2), dp(3), dp(2), dp(3))
+        }
+        return column
     }
 
     private fun rebuildKeyboard() {
