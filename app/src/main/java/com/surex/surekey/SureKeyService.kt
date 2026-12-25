@@ -262,7 +262,7 @@ class SureKeyService : InputMethodService() {
         } else {
             listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
         }
-        val digitHints = "1234567890"
+        val digitHints = "¹²³⁴⁵⁶⁷⁸⁹⁰"
         addRow(letters[0].mapIndexed { index, ch -> (if (symbols) ch.toString() else ch.uppercaseChar().toString() + digitHints[index]) to 1f })
         addRow(listOf(" " to 0.35f) + letters[1].map { it.toString().uppercase(Locale.ROOT) to 1f } + listOf(" " to 0.35f))
         val third = listOf("⇧" to 1.45f) + letters[2].map { it.toString().uppercase(Locale.ROOT) to 1f } + listOf("⌫" to 1.45f)
