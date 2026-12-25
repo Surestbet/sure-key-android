@@ -104,7 +104,6 @@ class SureKeyService : InputMethodService() {
                 null
             )
             isHapticFeedbackEnabled = true
-            soundEffectsEnabled = false
             setOnClickListener {
                 performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                 action()
@@ -119,7 +118,7 @@ class SureKeyService : InputMethodService() {
     private fun addToolbar() {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val items = listOf("✨" to { localFix() }, "Pidgin" to { insertPhrase("How far?") }, "😀" to { showEmojis() }, "🎙" to { startVoice() }, "📋" to { pasteClipboard() }, "⚙" to { openSettings() })
-        items.forEach { (label, action) -> bar.addView(makeKey(label, 1f, 38, true, action)) }
+        items.forEach { (label, action) -> bar.addView(makeKey(label, 1f, 38, special = true, action = action)) }
         root?.addView(bar)
     }
 
