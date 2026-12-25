@@ -225,9 +225,19 @@ class SureKeyService : InputMethodService() {
         insertPhrase("How far? ")
     }
 
-    private fun addRow(labels: List<Pair<String, Float>>, height: Int = keyHeightDp) {
-        val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        labels.forEach { (label, weight) ->
+    private fun addRow(
+        labels: List<Pair<String, Float>>,
+        height: Int = keyHeightDp,
+        leftInsetDp: Int = 0,
+        rightInsetDp: Int = 0,
+        numberHints: Boolean = false
+    ) {
+        val line = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(leftInsetDp), 0, dp(rightInsetDp), 0)
+        }
+        labels.forEachIndexed { index, (label, weight) ->
             val isShift = label == "⇧"
             val shiftActive = isShift && (shiftOn || capsLock)
             val keyButton = makeKey(
@@ -235,6 +245,14 @@ class SureKeyService : InputMethodService() {
                 special = label in listOf("⇧", "⌫", "?123", "ABC", "↵"),
                 active = shiftActive
             ) { handleKey(label) }
+            if (numberHints && index < 10) {
+                val digit = if (index == 9) "0" else (index + 1).toString()
+                val styled = android.text.SpannableString(label + digit)
+                styled.setSpan(android.text.style.SuperscriptSpan(), label.length, styled.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                styled.setSpan(android.text.style.RelativeSizeSpan(0.55f), label.length, styled.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                keyButton.text = styled
+                keyButton.gravity = Gravity.CENTER
+            }
             if (isShift) shiftButton = keyButton
             if (label == "⌫") {
                 keyButton.setOnLongClickListener {
@@ -262,11 +280,17 @@ class SureKeyService : InputMethodService() {
         } else {
             listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
         }
-        val digitHints = "¹²³⁴⁵⁶⁷⁸⁹⁰"
-        addRow(letters[0].mapIndexed { index, ch -> (if (symbols) ch.toString() else ch.uppercaseChar().toString() + digitHints[index]) to 1f })
-        addRow(listOf(" " to 0.35f) + letters[1].map { it.toString().uppercase(Locale.ROOT) to 1f } + listOf(" " to 0.35f))
-        val third = listOf("⇧" to 1.45f) + letters[2].map { it.toString().uppercase(Locale.ROOT) to 1f } + listOf("⌫" to 1.45f)
-        addRow(third)
+        addRow(
+            letters[0].map { it.toString().uppercase(Locale.ROOT) to 1f },
+            numberHints = !symbols
+        )
+        addRow(
+            letters[1].map { it.toString().uppercase(Locale.ROOT) to 1f },
+            leftInsetDp = 17,
+            rightInsetDp = 17
+        )
+        val third = listOf("⇧" to 1.35f) + letters[2].map { it.toString().uppercase(Locale.ROOT) to 1f } + listOf("⌫" to 1.35f)
+        addRow(third, leftInsetDp = 0, rightInsetDp = 0)
         val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         bottom.addView(makeKey(if (symbols) "ABC" else "?123", 1.25f, keyHeightDp, true) { symbols = !symbols; rebuildKeyboard() })
         bottom.addView(makeEmojiCommaKey(0.9f))
