@@ -71,22 +71,22 @@ class GboardCloneKeyboardView(ctx:Context,
  private val modifier get()=if(dark) Color.rgb(80,82,91) else Color.rgb(221,225,235)
  private val fg get()=if(dark) Color.WHITE else Color.rgb(32,33,36)
  private val muted get()=if(dark) Color.LTGRAY else Color.DKGRAY
- init{isFocusable=false;isHapticFeedbackEnabled=false;setLayerType(View.LAYER_TYPE_HARDWARE,null)}
+ init{isFocusable=false;isHapticFeedbackEnabled=false;setLayerType(View.LAYER_TYPE_NONE,null)}
  override fun onMeasure(w:Int,h:Int){val desired=dp(260f).toInt();setMeasuredDimension(MeasureSpec.getSize(w),resolveSize(desired,h))}
  override fun onDraw(c:Canvas){
   c.drawColor(bg);hits.clear()
   val now=SystemClock.uptimeMillis();trail.removeAll{now-it.third>280}
   for(i in 1 until trail.size){val a=trail[i-1];val b=trail[i];p.color=accent;p.alpha=(150*(1f-(now-b.third)/280f)).toInt().coerceIn(0,150);p.strokeWidth=dp(2f+4f*i/trail.size);p.strokeCap=Paint.Cap.ROUND;c.drawLine(a.first,a.second,b.first,b.second,p)};p.alpha=255
-  val pad=dp(4f);val gap=dp(4f);val top=dp(48f)
+  val pad=dp(3f);val gap=dp(1f);val rowGap=dp(2f);val top=dp(44f)
   drawToolbar(c,pad,top)
   val sizePreference = configuredKeySize
   val preferredRowHeight = when (sizePreference) { "medium" -> 38f; "large" -> 42f; else -> 46f }
-  val rowH=min(dp(preferredRowHeight),(height-top-dp(40f)-dp(36f))/3f)
+  val rowH=min(dp(preferredRowHeight),(height-top-dp(40f)-dp(24f)-rowGap*2f)/3f)
   var y=top+dp(8f)
   val configuredRows = if (mode == KeyboardMode.LETTERS) layoutLoader.load(layoutSet, shifted || capsLocked) ?: KeyboardLayouts.rows(mode, shifted||capsLocked, layoutSet) else KeyboardLayouts.rows(mode, shifted||capsLocked, layoutSet)
   configuredRows.forEachIndexed{i,row->
    val inset=if(i==1&&mode!=KeyboardMode.NUMERIC)dp(12f) else 0f
-   drawRow(c,row,y,rowH,pad+inset,width-pad-inset,gap);y+=rowH+dp(8f)
+   drawRow(c,row,y,rowH,pad+inset,width-pad-inset,gap);y+=rowH+rowGap
   }
   drawBottom(c,y,height-pad,pad,gap)
  }
@@ -194,6 +194,7 @@ class GboardCloneKeyboardView(ctx:Context,
      when {
       capsLocked -> { capsLocked=false; shifted=false }
       shifted && now-shiftTap<450 -> { capsLocked=true; shifted=false }
+      shifted -> { shifted=false; capsLocked=false }
       else -> { shifted=true; capsLocked=false }
      }
      shiftTap=now
