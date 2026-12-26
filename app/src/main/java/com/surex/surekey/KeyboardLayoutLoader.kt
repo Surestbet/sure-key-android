@@ -30,10 +30,14 @@ class KeyboardLayoutLoader(context: Context) {
                                 "NUMBER" -> KeyKind.NUMBER
                                 else -> KeyKind.LETTER
                             }
+                            // Keep the committed character in the same case as the visible key.
                             val value = when (role) {
                                 "SHIFT" -> "⇧"
                                 "DELETE" -> "⌫"
-                                else -> code.ifBlank { label }
+                                else -> {
+                                    val rawValue = code.ifBlank { rawLabel }
+                                    if (shifted && roleIsStandard(role)) rawValue.uppercase() else rawValue
+                                }
                             }
                             if (label.isNotBlank()) add(KeySpec(label, value, kind, weight, alt, accentsFor(code)))
                         }
