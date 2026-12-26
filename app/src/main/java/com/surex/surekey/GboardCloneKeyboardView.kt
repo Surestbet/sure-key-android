@@ -69,7 +69,7 @@ class GboardCloneKeyboardView(ctx:Context,
   drawToolbar(c,pad,top)
   val rowH=min(dp(48f),(height-top-dp(42f)-dp(40f))/4f)
   var y=top+dp(8f)
-  val configuredRows = if (mode == KeyboardMode.LETTERS) layoutLoader.load(layoutSet) ?: KeyboardLayouts.rows(mode, shifted||capsLocked, layoutSet) else KeyboardLayouts.rows(mode, shifted||capsLocked, layoutSet)
+  val configuredRows = if (mode == KeyboardMode.LETTERS) layoutLoader.load(layoutSet, shifted || capsLocked) ?: KeyboardLayouts.rows(mode, shifted||capsLocked, layoutSet) else KeyboardLayouts.rows(mode, shifted||capsLocked, layoutSet)
   configuredRows.forEachIndexed{i,row->
    val inset=if(i==1&&mode!=KeyboardMode.NUMERIC)dp(12f) else 0f
    drawRow(c,row,y,rowH,pad+inset,width-pad-inset,gap);y+=rowH+dp(8f)

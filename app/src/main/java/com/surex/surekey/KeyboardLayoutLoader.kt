@@ -44,7 +44,9 @@ class KeyboardLayoutLoader(context: Context) {
         }.getOrNull()
     }
 
-    private fun roleIsStandard(role: String): Boolean = role.equals("STANDARD", ignoreCase = true)\n\n    private fun accentsFor(code: String): List<String> = when (code.lowercase()) {
+    private fun roleIsStandard(role: String): Boolean = role.equals("STANDARD", ignoreCase = true)
+
+    private fun accentsFor(code: String): List<String> = when (code.lowercase()) {
         "e" -> listOf("è", "é", "ê", "ë")
         "a" -> listOf("à", "á", "â", "ä", "æ")
         "i" -> listOf("ì", "í", "î", "ï")
