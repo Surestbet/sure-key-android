@@ -34,6 +34,9 @@ class GboardCloneKeyboardView(ctx:Context,
  private val layoutLoader by lazy { KeyboardLayoutLoader(context) }
  private val p=Paint(Paint.ANTI_ALIAS_FLAG)
  private val handler=Handler(Looper.getMainLooper())
+ private val preferences = ctx.getSharedPreferences("surekey", Context.MODE_PRIVATE)
+ private val configuredKeySize = preferences.getString("key_size", "extra_large") ?: "extra_large"
+ private val configuredKeyStyle = preferences.getString("key_style", "box") ?: "box"
  private var activeLong:Hit?=null
  private var activeLongPointer=-1
  private val downCommitted=mutableSetOf<Int>()
@@ -76,7 +79,7 @@ class GboardCloneKeyboardView(ctx:Context,
   for(i in 1 until trail.size){val a=trail[i-1];val b=trail[i];p.color=accent;p.alpha=(150*(1f-(now-b.third)/280f)).toInt().coerceIn(0,150);p.strokeWidth=dp(2f+4f*i/trail.size);p.strokeCap=Paint.Cap.ROUND;c.drawLine(a.first,a.second,b.first,b.second,p)};p.alpha=255
   val pad=dp(4f);val gap=dp(4f);val top=dp(48f)
   drawToolbar(c,pad,top)
-  val sizePreference = context.getSharedPreferences("surekey", Context.MODE_PRIVATE).getString("key_size", "extra_large")
+  val sizePreference = configuredKeySize
   val preferredRowHeight = when (sizePreference) { "medium" -> 38f; "large" -> 42f; else -> 46f }
   val rowH=min(dp(preferredRowHeight),(height-top-dp(40f)-dp(36f))/3f)
   var y=top+dp(8f)
@@ -124,14 +127,14 @@ class GboardCloneKeyboardView(ctx:Context,
  }
  private fun drawBottom(c:Canvas,y:Float,bottom:Float,pad:Float,gap:Float){
   val row=KeyboardLayouts.bottomRow(mode,language,enterLabel);val total=row.sumOf{it.weight.toDouble()}.toFloat();val available=width-2*pad-gap*(row.size-1);var x=pad
-  val sizePreference = context.getSharedPreferences("surekey", Context.MODE_PRIVATE).getString("key_size", "extra_large")
+  val sizePreference = configuredKeySize
   val bottomHeight = when (sizePreference) { "medium" -> 34f; "large" -> 37f; else -> 40f }
   val keyTop=max(y,bottom-dp(bottomHeight))
   row.forEach{k->val w=available*k.weight/total;drawKey(c,k,RectF(x,keyTop,x+w,bottom));x+=w+gap}
  }
  private fun drawKey(c:Canvas,k:KeySpec,r:RectF){
   p.color=when(k.kind){KeyKind.ACTION->accent;KeyKind.MODIFIER->modifier;else->normal}
-  val keyStyle = context.getSharedPreferences("surekey", Context.MODE_PRIVATE).getString("key_style", "box")
+  val keyStyle = configuredKeyStyle
   val corner = when (keyStyle) { "rounded" -> dp(14f); "soft" -> dp(7f); else -> dp(2f) }
   c.drawRoundRect(r,corner,corner,p)
   if(showKeyBorders){p.color=if(dark)0x33FFFFFF else 0x33202020;p.style=Paint.Style.STROKE;p.strokeWidth=dp(.7f);c.drawRoundRect(r,corner,corner,p);p.style=Paint.Style.FILL}
