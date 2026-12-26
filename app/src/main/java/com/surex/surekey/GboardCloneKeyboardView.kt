@@ -39,6 +39,7 @@ class GboardCloneKeyboardView(ctx:Context,
  private var accentIndex=0
  private var deleteHeld=false
  private var spaceX=0f
+ private var cursorRemainder=0f
  private var spaceDrag=false
  private var shiftTap=0L
  private var spaceTap=0L
@@ -59,7 +60,7 @@ class GboardCloneKeyboardView(ctx:Context,
  private val modifier get()=if(dark) Color.rgb(80,82,91) else Color.rgb(221,225,235)
  private val fg get()=if(dark) Color.WHITE else Color.rgb(32,33,36)
  private val muted get()=if(dark) Color.LTGRAY else Color.DKGRAY
- init{isFocusable=false;isHapticFeedbackEnabled=true;setLayerType(View.LAYER_TYPE_HARDWARE,null)}
+ init{isFocusable=false;isHapticFeedbackEnabled=false;setLayerType(View.LAYER_TYPE_HARDWARE,null)}
  override fun onMeasure(w:Int,h:Int){val desired=dp(260f).toInt();setMeasuredDimension(MeasureSpec.getSize(w),resolveSize(desired,h))}
  override fun onDraw(c:Canvas){
   c.drawColor(bg);hits.clear()
@@ -134,14 +135,14 @@ class GboardCloneKeyboardView(ctx:Context,
     pointers[id]=h;performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     if(h.key.kind==KeyKind.LETTER){gestureId=id;gestureStart=e.getX(i) to e.getY(i);gesturePoints.clear();gesturePoints.add(e.getX(i) to e.getY(i));gliding=false}
     if(h.key.label=="⌫"){deleteHeld=true;delete(false);handler.postDelayed(deleteTask,400)}
-    else{activeLong=h;handler.postDelayed(longTask,350);if(h.key.kind==KeyKind.SPACE)spaceX=e.getX(i)}
+    else{activeLong=h;handler.postDelayed(longTask,350);if(h.key.kind==KeyKind.SPACE){spaceX=e.getX(i);cursorRemainder=0f}}
     return true
    }
    MotionEvent.ACTION_MOVE->{
     for(i in 0 until e.pointerCount){val id=e.getPointerId(i);val h=pointers[id]?:continue
      if(id==gestureId && !gliding && gestureStart!=null && h.key.kind==KeyKind.LETTER){val st=gestureStart!!;if(kotlin.math.hypot(e.getX(i)-st.first,e.getY(i)-st.second)>dp(34f))gliding=true}
      if(id==gestureId && gliding){gesturePoints.add(e.getX(i) to e.getY(i));trail.add(Triple(e.getX(i),e.getY(i),SystemClock.uptimeMillis()));invalidate()}
-     if(h.key.kind==KeyKind.SPACE&&abs(e.getX(i)-spaceX)>dp(12f)){val d=e.getX(i)-spaceX;cursor((d/dp(12f)).toInt());spaceX=e.getX(i);spaceDrag=true}
+     if(h.key.kind==KeyKind.SPACE&&abs(e.getX(i)-spaceX)>dp(3f)){val d=e.getX(i)-spaceX;cursorRemainder+=d/dp(7f);val steps=cursorRemainder.toInt();if(steps!=0){cursor(steps);cursorRemainder-=steps};spaceX=e.getX(i);spaceDrag=true}
      if(activeLong===h&&popup!=null&&longOptions(h).isNotEmpty()){val opts=longOptions(h);accentIndex=((e.getX(i)-h.rect.left)/h.rect.width()*opts.size).toInt().coerceIn(0,opts.lastIndex)}
     };return true
    }
@@ -151,7 +152,7 @@ class GboardCloneKeyboardView(ctx:Context,
     if(h?.key?.label=="⌫"){deleteHeld=false;handler.removeCallbacks(deleteTask)}
     else if(h!=null){if(id==gestureId && gliding && gesturePoints.size >= 3){val normalized=gesturePoints.map{(it.first/(width/10f)) to ((it.second-dp(56f))/(dp(48f)+dp(8f)))};glide(normalized){word->if(!word.isNullOrBlank())toolbar("GLIDE:"+word)}}else if(popup!=null&&activeLong===h)longOptions(h).getOrNull(accentIndex)?.let(commit) else if(h.key.kind!=KeyKind.SPACE||!spaceDrag)dispatch(h.key)}
     if(id==gestureId){gestureId=-1;gestureStart=null;gesturePoints.clear();gliding=false}
-    popup?.dismiss();popup=null;activeLong=null;spaceDrag=false;invalidate();return true
+    popup?.dismiss();popup=null;activeLong=null;spaceDrag=false;cursorRemainder=0f;invalidate();return true
    }
    MotionEvent.ACTION_CANCEL->{pointers.clear();gestureId=-1;gestureStart=null;gesturePoints.clear();gliding=false;deleteHeld=false;handler.removeCallbacks(deleteTask);handler.removeCallbacks(longTask);popup?.dismiss();popup=null;return true}
   };return true

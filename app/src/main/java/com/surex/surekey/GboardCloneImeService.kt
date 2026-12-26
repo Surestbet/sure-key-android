@@ -9,6 +9,9 @@ import android.widget.FrameLayout
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
+import android.content.ClipData
+import org.json.JSONArray
 import androidx.core.content.FileProvider
 import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
@@ -50,10 +53,16 @@ class GboardCloneImeService : InputMethodService() {
     private var emojiPanel: EmojiGifPanelView? = null
     private var voiceController: VoiceDictationController? = null
     private var lastGlidedText: String? = null
+    private val clipboardHistory = ArrayList<String>()
+    private var clipboardPanel: View? = null
+    private val clipboardManager by lazy { getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager }
+    private val clipboardListener = android.content.ClipboardManager.OnPrimaryClipChangedListener { captureClipboard() }
 
     override fun onCreate() {
         super.onCreate()
         applyCurrentSubtype()
+        loadClipboardHistory()
+        runCatching { clipboardManager.addPrimaryClipChangedListener(clipboardListener); captureClipboard() }
         serviceScope.launch {
             val provider = withContext(Dispatchers.IO) {
                 TrieSuggestionProvider.fromAsset(applicationContext, "words_en.txt")
@@ -80,7 +89,7 @@ class GboardCloneImeService : InputMethodService() {
                 when {
                     item.startsWith("SUGGEST:") -> applySuggestion(item.removePrefix("SUGGEST:"))
                     item == "⚙" -> startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    item == "▤" -> pasteClipboard()
+                    item == "▤" -> toggleClipboardPanel()
                     item == "☻" -> toggleEmojiPanel()
                     item == "🎙" -> startVoiceDictation()
                     item == "✨" -> toggleAiPanel()
@@ -333,25 +342,130 @@ class GboardCloneImeService : InputMethodService() {
 
     private fun moveCursor(delta: Int) {
         if (delta == 0) return
-        val code = if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
-        repeat(kotlin.math.abs(delta).coerceAtMost(40)) {
-            currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        }
+        val ic = currentInputConnection ?: return
+        // End composing before moving the editor selection; otherwise the next
+        // composing update can pull the cursor back to the old word.
+        ic.finishComposingText()
         composingBuffer.clear()
-        currentInputConnection?.finishComposingText()
+        lastGlidedText = null
+        val code = if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        repeat(kotlin.math.abs(delta).coerceAtMost(80)) {
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        }
         refreshSuggestions()
     }
 
-    private fun pasteClipboard() {
-        val manager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        val clip = try { manager.primaryClip } catch (_: SecurityException) { null } ?: return
-        if (clip.itemCount > 0) {
-            composingBuffer.clear()
-            currentInputConnection?.finishComposingText()
-            currentInputConnection?.commitText(clip.getItemAt(0).coerceToText(this), 1)
+    private fun loadClipboardHistory() {
+        val raw = getSharedPreferences("surekey_clipboard", Context.MODE_PRIVATE)
+            .getString("history", "[]") ?: "[]"
+        runCatching {
+            val json = JSONArray(raw)
+            clipboardHistory.clear()
+            for (i in 0 until json.length()) json.optString(i).takeIf { it.isNotBlank() }?.let(clipboardHistory::add)
         }
+    }
+
+    private fun saveClipboardHistory() {
+        val json = JSONArray()
+        clipboardHistory.take(20).forEach(json::put)
+        getSharedPreferences("surekey_clipboard", Context.MODE_PRIVATE).edit()
+            .putString("history", json.toString()).apply()
+    }
+
+    private fun captureClipboard() {
+        if (passwordField || incognitoField) return
+        val clip = runCatching { clipboardManager.primaryClip }.getOrNull() ?: return
+        for (i in 0 until clip.itemCount) {
+            val text = runCatching { clip.getItemAt(i).coerceToText(this).toString().trim() }.getOrDefault("")
+            if (text.isNotBlank()) {
+                clipboardHistory.remove(text)
+                clipboardHistory.add(0, text)
+            }
+        }
+        while (clipboardHistory.size > 20) clipboardHistory.removeAt(clipboardHistory.lastIndex)
+        saveClipboardHistory()
+        if (clipboardPanel != null) renderClipboardItems()
+    }
+
+    private fun toggleClipboardPanel() {
+        if (clipboardPanel != null) { closeClipboardPanel(); return }
+        captureClipboard()
+        val root = inputRoot ?: return
+        board?.visibility = View.GONE
+        emojiPanel?.visibility = View.GONE
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setBackgroundColor(Color.rgb(24, 25, 31))
+        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        header.addView(TextView(this).apply {
+            text = "CLIPBOARD HISTORY"; textSize = 15f; setTextColor(Color.WHITE)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        header.addView(Button(this).apply { text = "Close"; isAllCaps = false; setOnClickListener { closeClipboardPanel() } },
+            LinearLayout.LayoutParams(dp(76), dp(36)))
+        panel.addView(header)
+        val scroll = ScrollView(this)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        list.tag = "clipboard_items"
+        scroll.addView(list)
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(panel, FrameLayout.LayoutParams(-1, -1))
+        clipboardPanel = panel
+        renderClipboardItems()
+    }
+
+    private fun renderClipboardItems() {
+        val panel = clipboardPanel as? LinearLayout ?: return
+        val scroll = panel.getChildAt(1) as? ScrollView ?: return
+        val list = scroll.getChildAt(0) as? LinearLayout ?: return
+        list.removeAllViews()
+        if (clipboardHistory.isEmpty()) {
+            list.addView(TextView(this).apply {
+                text = "No copied text yet. Copy text from any app and it will appear here."
+                setTextColor(Color.LTGRAY); textSize = 13f; setPadding(dp(8), dp(16), dp(8), dp(16))
+            })
+            return
+        }
+        clipboardHistory.forEachIndexed { index, value ->
+            val item = Button(this).apply {
+                text = value.replace("\\n", " ").take(180)
+                isAllCaps = false
+                textSize = 13f
+                gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+                setOnClickListener { pasteClipboardItem(value) }
+            }
+            list.addView(item, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(5) })
+        }
+        val clear = Button(this).apply {
+            text = "Clear clipboard history"; isAllCaps = false
+            setOnClickListener { clipboardHistory.clear(); saveClipboardHistory(); renderClipboardItems() }
+        }
+        list.addView(clear, LinearLayout.LayoutParams(-1, dp(44)))
+    }
+
+    private fun pasteClipboardItem(value: String) {
+        if (passwordField) return
+        val ic = currentInputConnection ?: return
+        ic.finishComposingText()
+        composingBuffer.clear()
+        lastGlidedText = null
+        ic.commitText(value, 1)
+        closeClipboardPanel()
         refreshSuggestions()
+    }
+
+    private fun closeClipboardPanel() {
+        clipboardPanel?.let { inputRoot?.removeView(it) }
+        clipboardPanel = null
+        board?.visibility = View.VISIBLE
+    }
+
+    private fun pasteClipboard() {
+        captureClipboard()
+        clipboardHistory.firstOrNull()?.let(::pasteClipboardItem)
     }
 
     private fun toggleEmojiPanel(){closeAiPanel();val panel=emojiPanel?:return;panel.visibility=if(panel.visibility==View.VISIBLE)View.GONE else View.VISIBLE;board?.visibility=if(panel.visibility==View.VISIBLE)View.GONE else View.VISIBLE}
@@ -513,6 +627,7 @@ class GboardCloneImeService : InputMethodService() {
 
     override fun onDestroy() {
         voiceController?.stop()
+        runCatching { clipboardManager.removePrimaryClipChangedListener(clipboardListener) }
         serviceScope.cancel()
         super.onDestroy()
     }
