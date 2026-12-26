@@ -6,10 +6,14 @@ import org.json.JSONObject
 /** Loads editable key rows from assets/layouts/<layoutId>.json. */
 class KeyboardLayoutLoader(context: Context) {
     private val appContext = context.applicationContext
+    private val cache = HashMap<String, List<List<KeySpec>>?>()
 
+    @Synchronized
     fun load(layoutId: String, shifted: Boolean = false): List<List<KeySpec>>? {
         val safeId = layoutId.lowercase().takeIf { it == "qwerty" || it == "azerty" } ?: "qwerty"
-        return runCatching {
+        val cacheKey = "$safeId:${if (shifted) 1 else 0}"
+        if (cache.containsKey(cacheKey)) return cache[cacheKey]
+        val loaded = runCatching {
             val source = appContext.assets.open("layouts/$safeId.json")
                 .bufferedReader(Charsets.UTF_8).use { it.readText() }
             val rows = JSONObject(source).getJSONArray("rows")
@@ -46,6 +50,8 @@ class KeyboardLayoutLoader(context: Context) {
                 }
             }.takeIf { it.isNotEmpty() }
         }.getOrNull()
+        cache[cacheKey] = loaded
+        return loaded
     }
 
     private fun roleIsStandard(role: String): Boolean = role.equals("STANDARD", ignoreCase = true)

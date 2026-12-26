@@ -28,6 +28,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 
 class GboardCloneImeService : InputMethodService() {
     private var board: GboardCloneKeyboardView? = null
@@ -44,6 +46,7 @@ class GboardCloneImeService : InputMethodService() {
     private var currentLayoutSet = "qwerty"
     private var currentLocaleTag = "en-NG"
     private var suggestionRequest = 0
+    private var suggestionJob: Job? = null
     private var emojiPanel: EmojiGifPanelView? = null
     private var voiceController: VoiceDictationController? = null
     private var lastGlidedText: String? = null
@@ -130,6 +133,7 @@ class GboardCloneImeService : InputMethodService() {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         suggestionRequest++
+        suggestionJob?.cancel()
         composingBuffer.clear()
         currentSuggestions = emptyList()
         lastCommittedWord = null
@@ -226,7 +230,10 @@ class GboardCloneImeService : InputMethodService() {
         val typed = composingBuffer.toString()
         val previous = lastCommittedWord
         val request = ++suggestionRequest
-        serviceScope.launch {
+        suggestionJob?.cancel()
+        suggestionJob = serviceScope.launch {
+            // Coalesce rapid keystrokes so obsolete dictionary searches never queue up.
+            delay(35)
             val results = runCatching { provider.suggest(typed, previous, 3) }.getOrDefault(emptyList())
             if (request == suggestionRequest && board === view && !passwordField) {
                 currentSuggestions = results
@@ -498,6 +505,7 @@ class GboardCloneImeService : InputMethodService() {
 
     override fun onFinishInput() {
         suggestionRequest++
+        suggestionJob?.cancel()
         composingBuffer.clear()
         currentSuggestions = emptyList()
         super.onFinishInput()

@@ -139,7 +139,7 @@ class GboardCloneKeyboardView(ctx:Context,
    }
    MotionEvent.ACTION_MOVE->{
     for(i in 0 until e.pointerCount){val id=e.getPointerId(i);val h=pointers[id]?:continue
-     if(id==gestureId && !gliding && gestureStart!=null && h.key.kind==KeyKind.LETTER){val st=gestureStart!!;if(kotlin.math.hypot(e.getX(i)-st.first,e.getY(i)-st.second)>width/10f*.65f)gliding=true}
+     if(id==gestureId && !gliding && gestureStart!=null && h.key.kind==KeyKind.LETTER){val st=gestureStart!!;if(kotlin.math.hypot(e.getX(i)-st.first,e.getY(i)-st.second)>dp(34f))gliding=true}
      if(id==gestureId && gliding){gesturePoints.add(e.getX(i) to e.getY(i));trail.add(Triple(e.getX(i),e.getY(i),SystemClock.uptimeMillis()));invalidate()}
      if(h.key.kind==KeyKind.SPACE&&abs(e.getX(i)-spaceX)>dp(12f)){val d=e.getX(i)-spaceX;cursor((d/dp(12f)).toInt());spaceX=e.getX(i);spaceDrag=true}
      if(activeLong===h&&popup!=null&&longOptions(h).isNotEmpty()){val opts=longOptions(h);accentIndex=((e.getX(i)-h.rect.left)/h.rect.width()*opts.size).toInt().coerceIn(0,opts.lastIndex)}
@@ -149,7 +149,7 @@ class GboardCloneKeyboardView(ctx:Context,
     val i=e.actionIndex;val id=e.getPointerId(i);val h=pointers.remove(id)
     handler.removeCallbacks(longTask)
     if(h?.key?.label=="⌫"){deleteHeld=false;handler.removeCallbacks(deleteTask)}
-    else if(h!=null){if(id==gestureId && gliding){val normalized=gesturePoints.map{(it.first/(width/10f)) to ((it.second-dp(56f))/(dp(48f)+dp(8f)))};glide(normalized){word->if(!word.isNullOrBlank())toolbar("GLIDE:"+word)}}else if(popup!=null&&activeLong===h)longOptions(h).getOrNull(accentIndex)?.let(commit) else if(h.key.kind!=KeyKind.SPACE||!spaceDrag)dispatch(h.key)}
+    else if(h!=null){if(id==gestureId && gliding && gesturePoints.size >= 3){val normalized=gesturePoints.map{(it.first/(width/10f)) to ((it.second-dp(56f))/(dp(48f)+dp(8f)))};glide(normalized){word->if(!word.isNullOrBlank())toolbar("GLIDE:"+word)}}else if(popup!=null&&activeLong===h)longOptions(h).getOrNull(accentIndex)?.let(commit) else if(h.key.kind!=KeyKind.SPACE||!spaceDrag)dispatch(h.key)}
     if(id==gestureId){gestureId=-1;gestureStart=null;gesturePoints.clear();gliding=false}
     popup?.dismiss();popup=null;activeLong=null;spaceDrag=false;invalidate();return true
    }
