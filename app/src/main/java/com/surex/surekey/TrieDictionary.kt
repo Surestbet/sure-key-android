@@ -106,7 +106,7 @@ class TrieDictionary {
             val extra = (word.length - inputLength).coerceAtLeast(0)
             val score = ln(node.frequency.toDouble() + 1.0) -
                 (extra * 0.85) + if (extra == 0) 6.0 else 0.0
-            out[word] = maxOf(out[word] ?: Double.NEGATIVE_INFINITY, score)
+            out[word] = maxOf(out[word] ?: Double.NEGATIVE_INFINITY, score + 12.0)
         }
         if (depthLeft == 0) return
         node.children.values.forEach { collectPrefixWords(it, depthLeft - 1, inputLength, out) }

@@ -59,15 +59,15 @@ class GboardCloneKeyboardView(ctx:Context,
  private val modifier get()=if(dark) Color.rgb(80,82,91) else Color.rgb(221,225,235)
  private val fg get()=if(dark) Color.WHITE else Color.rgb(32,33,36)
  private val muted get()=if(dark) Color.LTGRAY else Color.DKGRAY
- init{isFocusable=false;isHapticFeedbackEnabled=true}
- override fun onMeasure(w:Int,h:Int){val desired=dp(48f+4*48f+4*8f+16f).toInt();setMeasuredDimension(MeasureSpec.getSize(w),resolveSize(desired,h))}
+ init{isFocusable=false;isHapticFeedbackEnabled=true;setLayerType(View.LAYER_TYPE_HARDWARE,null)}
+ override fun onMeasure(w:Int,h:Int){val desired=dp(260f).toInt();setMeasuredDimension(MeasureSpec.getSize(w),resolveSize(desired,h))}
  override fun onDraw(c:Canvas){
   c.drawColor(bg);hits.clear()
   val now=SystemClock.uptimeMillis();trail.removeAll{now-it.third>280}
   for(i in 1 until trail.size){val a=trail[i-1];val b=trail[i];p.color=accent;p.alpha=(150*(1f-(now-b.third)/280f)).toInt().coerceIn(0,150);p.strokeWidth=dp(2f+4f*i/trail.size);p.strokeCap=Paint.Cap.ROUND;c.drawLine(a.first,a.second,b.first,b.second,p)};p.alpha=255
   val pad=dp(4f);val gap=dp(4f);val top=dp(48f)
   drawToolbar(c,pad,top)
-  val rowH=min(dp(48f),(height-top-dp(42f)-dp(40f))/4f)
+  val rowH=min(dp(44f),(height-top-dp(40f)-dp(36f))/3f)
   var y=top+dp(8f)
   val configuredRows = if (mode == KeyboardMode.LETTERS) layoutLoader.load(layoutSet, shifted || capsLocked) ?: KeyboardLayouts.rows(mode, shifted||capsLocked, layoutSet) else KeyboardLayouts.rows(mode, shifted||capsLocked, layoutSet)
   configuredRows.forEachIndexed{i,row->
@@ -113,7 +113,7 @@ class GboardCloneKeyboardView(ctx:Context,
   p.color=when(k.kind){KeyKind.ACTION->accent;KeyKind.MODIFIER->modifier;else->normal}
   c.drawRoundRect(r,dp(6f),dp(6f),p)
   if(showKeyBorders){p.color=if(dark)0x33FFFFFF else 0x33202020;p.style=Paint.Style.STROKE;p.strokeWidth=dp(.7f);c.drawRoundRect(r,dp(6f),dp(6f),p);p.style=Paint.Style.FILL}
-  p.color=fg;p.textAlign=Paint.Align.CENTER;p.textSize=dp(when(k.kind){KeyKind.SPACE->12f;KeyKind.ACTION,KeyKind.MODIFIER->16f;else->23f})
+  p.color=fg;p.textAlign=Paint.Align.CENTER;p.textSize=dp(when(k.kind){KeyKind.SPACE->11f;KeyKind.ACTION,KeyKind.MODIFIER->14f;else->23f})
   c.drawText(k.label,r.centerX(),r.centerY()-(p.ascent()+p.descent())/2,p)
   k.hint?.let{p.color=muted;p.textSize=dp(10f);p.textAlign=Paint.Align.RIGHT;c.drawText(it,r.right-dp(5f),r.top+dp(12f),p)}
   if(k.label=="⇧"&&(shifted||capsLocked)){p.color=accent;c.drawCircle(r.centerX(),r.bottom-dp(5f),dp(2f),p)}
