@@ -156,7 +156,15 @@ class GboardCloneKeyboardView(ctx:Context,
    KeyKind.SPACE->{val now=SystemClock.uptimeMillis();if(now-spaceTap<300)action("DOUBLE_SPACE")else commit(" ");spaceTap=now}
    KeyKind.ACTION->action("ENTER")
    KeyKind.MODIFIER->when(k.label){
-    "⇧"->{val now=SystemClock.uptimeMillis();if(now-shiftTap<300){capsLocked=true;shifted=false}else{shifted=!shifted;capsLocked=false};shiftTap=now}
+    "⇧"->{
+     val now=SystemClock.uptimeMillis()
+     when {
+      capsLocked -> { capsLocked=false; shifted=false }
+      shifted && now-shiftTap<450 -> { capsLocked=true; shifted=false }
+      else -> { shifted=true; capsLocked=false }
+     }
+     shiftTap=now
+    }
     "⌫"->delete(false)
     "?123"->{mode=KeyboardMode.SYMBOLS;shifted=false}
     "=\\<"->mode=KeyboardMode.EXTENDED_SYMBOLS
