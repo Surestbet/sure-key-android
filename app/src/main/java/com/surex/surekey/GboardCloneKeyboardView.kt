@@ -77,7 +77,7 @@ class GboardCloneKeyboardView(ctx:Context,
   c.drawColor(bg);hits.clear()
   val now=SystemClock.uptimeMillis();trail.removeAll{now-it.third>280}
   for(i in 1 until trail.size){val a=trail[i-1];val b=trail[i];p.color=accent;p.alpha=(150*(1f-(now-b.third)/280f)).toInt().coerceIn(0,150);p.strokeWidth=dp(2f+4f*i/trail.size);p.strokeCap=Paint.Cap.ROUND;c.drawLine(a.first,a.second,b.first,b.second,p)};p.alpha=255
-  val pad=dp(3f);val gap=dp(1f);val rowGap=dp(2f);val top=dp(44f)
+  val pad=dp(5f);val gap=dp(4f);val rowGap=dp(5f);val top=dp(44f)
   drawToolbar(c,pad,top)
   val sizePreference = configuredKeySize
   val preferredRowHeight = when (sizePreference) { "medium" -> 38f; "large" -> 42f; else -> 46f }
