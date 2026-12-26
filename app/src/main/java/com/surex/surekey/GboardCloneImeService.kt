@@ -269,6 +269,19 @@ class GboardCloneImeService : InputMethodService() {
 
     private fun delete(whole: Boolean) {
         val ic = currentInputConnection ?: return
+
+        // Delete a selected range first; a normal backspace must not leave
+        // selected text untouched or remove a character outside the selection.
+        val selectedText = runCatching { ic.getSelectedText(0)?.toString() }.getOrNull()
+        if (!selectedText.isNullOrEmpty()) {
+            ic.commitText("", 1)
+            composingBuffer.clear()
+            lastGlidedText = null
+            ic.finishComposingText()
+            refreshSuggestions()
+            return
+        }
+
         if (composingBuffer.isNotEmpty()) {
             if (whole) composingBuffer.clear()
             else composingBuffer.deleteCharAt(composingBuffer.lastIndex)
@@ -278,14 +291,29 @@ class GboardCloneImeService : InputMethodService() {
                 ic.finishComposingText()
             }
         } else if (!whole && lastGlidedText != null) {
-            ic.deleteSurroundingText(lastGlidedText!!.length, 0)
+            val count = lastGlidedText!!.length
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+                ic.deleteSurroundingTextInCodePoints(count, 0)
+            } else {
+                ic.deleteSurroundingText(count, 0)
+            }
             lastGlidedText = null
         } else if (whole) {
             lastGlidedText = null
             val before = ic.getTextBeforeCursor(120, 0)?.toString().orEmpty()
             val count = before.takeLastWhile { !it.isWhitespace() }.length
             if (count > 0) ic.deleteSurroundingText(count, 0)
-        } else { lastGlidedText = null; ic.deleteSurroundingText(1, 0) }
+        } else {
+            lastGlidedText = null
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+                ic.deleteSurroundingTextInCodePoints(1, 0)
+            } else {
+                // Keep surrogate pairs (such as emoji) intact on older Android versions.
+                val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+                val chars = if (before.isNotEmpty()) Character.charCount(Character.codePointBefore(before, before.length)) else 1
+                ic.deleteSurroundingText(chars, 0)
+            }
+        }
         refreshSuggestions()
     }
 
