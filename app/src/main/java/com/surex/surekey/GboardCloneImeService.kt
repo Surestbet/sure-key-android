@@ -64,6 +64,7 @@ class GboardCloneImeService : InputMethodService() {
             action = { action ->
                 if (action == "DOUBLE_SPACE") doubleSpace()
                 else if (action == "ENTER") sendEnter()
+                else if (action == "GLOBE") (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
                 refreshSuggestions()
             },
             toolbar = { item ->

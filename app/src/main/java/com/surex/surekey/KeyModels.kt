@@ -26,18 +26,19 @@ object KeyboardLayouts {
                 val firstLetters = if (isAzerty) "azertyuiop" else "qwertyuiop"
                 val secondLetters = if (isAzerty) "qsdfghjklm" else "asdfghjkl"
                 val thirdLetters = if (isAzerty) "wxcvbn" else "zxcvbnm"
-                val first: List<KeySpec> = firstLetters.mapIndexed { i, c ->
-                    letter(c, shift, if (i == 9) "0" else (i + 1).toString())
-                }
-                val second: List<KeySpec> = secondLetters.map { c -> letter(c, shift) }
-                val third: List<KeySpec> = listOf(KeySpec("⇧", kind = KeyKind.MODIFIER, weight = 1.5f)) +
-                    thirdLetters.map { c -> letter(c, shift) } +
+                val firstHints = "1234567890"
+                val secondHints = listOf("@", "#", "₦", "_", "&", "-", "+", "(", ")")
+                val thirdHints = listOf("*", "\"", "'", ":", ";", "!", "?")
+                val first = firstLetters.mapIndexed { i, c -> letter(c, shift, firstHints[i].toString()) }
+                val second = secondLetters.mapIndexed { i, c -> letter(c, shift, secondHints.getOrNull(i)) }
+                val third = listOf(KeySpec("⇧", kind = KeyKind.MODIFIER, weight = 1.5f)) +
+                    thirdLetters.mapIndexed { i, c -> letter(c, shift, thirdHints.getOrNull(i)) } +
                     listOf(KeySpec("⌫", kind = KeyKind.MODIFIER, weight = 1.5f))
                 listOf(first, second, third)
             }
             KeyboardMode.SYMBOLS -> listOf(
                 "1234567890".map { KeySpec(it.toString(), kind = KeyKind.NUMBER) },
-                listOf("@", "#", "$", "%", "&", "-", "+", "(", ")").map { KeySpec(it) },
+                listOf("@", "#", "₦", "_", "&", "-", "+", "(", ")").map { KeySpec(it) },
                 listOf(KeySpec("=\\<", kind = KeyKind.MODIFIER, weight = 1.5f)) +
                     listOf("*", "\"", "'", ":", ";", "!", "?").map { KeySpec(it) } +
                     listOf(KeySpec("⌫", kind = KeyKind.MODIFIER, weight = 1.5f))
@@ -52,12 +53,21 @@ object KeyboardLayouts {
         }
     }
 
+    fun bottomRow(mode: KeyboardMode, language: String, enterLabel: String): List<KeySpec> = listOf(
+        KeySpec(if (mode == KeyboardMode.LETTERS) "?123" else if (mode == KeyboardMode.SYMBOLS) "=\\<" else "ABC", kind = KeyKind.MODIFIER, weight = 1.5f),
+        KeySpec(",", kind = KeyKind.MODIFIER),
+        KeySpec("🌐", kind = KeyKind.MODIFIER),
+        KeySpec(language, kind = KeyKind.SPACE, weight = 4f),
+        KeySpec(".", kind = KeyKind.MODIFIER),
+        KeySpec(enterLabel, kind = KeyKind.ACTION, weight = 1.5f)
+    )
+
     private fun letter(c: Char, shift: Boolean, hint: String? = null): KeySpec {
         val accents = when (c) {
             'e' -> listOf("3", "è", "é", "ê", "ë")
             'a' -> listOf("à", "á", "â", "ä", "æ")
             'i' -> listOf("ì", "í", "î", "ï")
-            'o' -> listOf("ò", "ó", "ô", "ö", "œ")
+            'o' -> listOf("ò", "ó", "ô', "ö", "œ")
             'u' -> listOf("ù", "ú", "û", "ü")
             'n' -> listOf("ñ")
             'c' -> listOf("ç")
@@ -66,12 +76,4 @@ object KeyboardLayouts {
         val value = if (shift) c.uppercaseChar().toString() else c.toString()
         return KeySpec(value, value, KeyKind.LETTER, hint = hint, accents = accents)
     }
-
-    fun bottomRow(mode: KeyboardMode, language: String, enterLabel: String): List<KeySpec> = listOf(
-        KeySpec(if (mode == KeyboardMode.LETTERS) "?123" else if (mode == KeyboardMode.SYMBOLS) "=\\<" else "ABC", kind = KeyKind.MODIFIER, weight = 1.5f),
-        KeySpec(",", kind = KeyKind.MODIFIER),
-        KeySpec(language, kind = KeyKind.SPACE, weight = 5f),
-        KeySpec(".", kind = KeyKind.MODIFIER),
-        KeySpec(enterLabel, kind = KeyKind.ACTION, weight = 1.5f)
-    )
 }
