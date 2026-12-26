@@ -158,6 +158,7 @@ class GboardCloneKeyboardView(ctx:Context,
     "?123"->{mode=KeyboardMode.SYMBOLS;shifted=false}
     "=\\<"->mode=KeyboardMode.EXTENDED_SYMBOLS
     "ABC"->mode=KeyboardMode.LETTERS
+    "🌐"->action("GLOBE")
     else->commit(k.value)
    }
    else->{commit(k.value);if(shifted&&!capsLocked)shifted=false}

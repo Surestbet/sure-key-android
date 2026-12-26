@@ -67,7 +67,7 @@ object KeyboardLayouts {
             'e' -> listOf("3", "è", "é", "ê", "ë")
             'a' -> listOf("à", "á", "â", "ä", "æ")
             'i' -> listOf("ì", "í", "î", "ï")
-            'o' -> listOf("ò", "ó", "ô', "ö", "œ")
+            'o' -> listOf("ò", "ó", "ô", "ö", "œ")
             'u' -> listOf("ù", "ú", "û", "ü")
             'n' -> listOf("ñ")
             'c' -> listOf("ç")
