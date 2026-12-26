@@ -80,20 +80,26 @@ class GboardCloneKeyboardView(ctx:Context,
   suggestionHits.clear()
   if(listening){p.color=fg;p.textSize=dp(14f);p.textAlign=Paint.Align.CENTER;c.drawText("Listening…",width/2f,h/2f,p);p.color=accent;c.drawRoundRect(RectF(width*.38f,h-dp(5f),width*.62f,h-dp(2f)),dp(2f),dp(2f),p);return}
   if (suggestions.isNotEmpty()) {
-   val w = (width - 2*x) / 3f
+   val usable = (width - 2*x) * .78f
+   val w = usable / 3f
    listOfNotNull(suggestions.getOrNull(1), suggestions.getOrNull(0), suggestions.getOrNull(2)).forEachIndexed { i, word ->
     val r = RectF(x+i*w+dp(3f), dp(3f), x+(i+1)*w-dp(3f), h-dp(3f))
     if (i == 1 && autoCorrectActive) { p.color = modifier; c.drawRoundRect(r, dp(12f), dp(12f), p) }
-    p.color = fg; p.textSize = dp(16f); p.textAlign = Paint.Align.CENTER
+    p.color = fg; p.textSize = dp(15f); p.textAlign = Paint.Align.CENTER
     c.drawText(word, r.centerX(), r.centerY()-(p.ascent()+p.descent())/2, p)
     suggestionHits.add(word to r)
    }
    suggestionHits.forEach { (word, rect) ->
     hits.add(Hit(KeySpec(word, kind=KeyKind.TOOLBAR), rect))
    }
+   val aiRect = RectF(x+usable+dp(2f), dp(3f), width-x-dp(3f), h-dp(3f))
+   p.color = modifier; c.drawRoundRect(aiRect, dp(12f), dp(12f), p)
+   p.color = fg; p.textSize = dp(21f); p.textAlign = Paint.Align.CENTER
+   c.drawText("✨", aiRect.centerX(), aiRect.centerY()-(p.ascent()+p.descent())/2, p)
+   hits.add(Hit(KeySpec("✨", kind=KeyKind.TOOLBAR), aiRect))
    return
   }
-  val labels=listOf("☻","▤","⚙","🎙");val w=(width-2*x)/4
+  val labels=listOf("☻","▤","⚙","🎙","✨");val w=(width-2*x)/5
   labels.forEachIndexed{i,s->
    val r=RectF(x+i*w+dp(4f),dp(3f),x+(i+1)*w-dp(4f),h-dp(3f))
    p.color=if(i==2)modifier else Color.TRANSPARENT;c.drawRoundRect(r,dp(18f),dp(18f),p)

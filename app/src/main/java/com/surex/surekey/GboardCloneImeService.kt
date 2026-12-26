@@ -6,6 +6,9 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.content.FileProvider
 import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
@@ -28,6 +31,9 @@ import kotlinx.coroutines.withContext
 
 class GboardCloneImeService : InputMethodService() {
     private var board: GboardCloneKeyboardView? = null
+    private var inputRoot: FrameLayout? = null
+    private var aiPanel: View? = null
+    private val aiClient by lazy { SureKeyAiClient(applicationContext) }
     private var suggestionProvider: TrieSuggestionProvider? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val composingBuffer = StringBuilder()
@@ -58,6 +64,7 @@ class GboardCloneImeService : InputMethodService() {
     override fun onCreateInputView(): View {
         val prefs = getSharedPreferences("surekey", Context.MODE_PRIVATE)
         val root = FrameLayout(this)
+        inputRoot = root
         val keyboard = GboardCloneKeyboardView(
             this,
             commit = { value -> handleKeyText(value) },
@@ -74,6 +81,7 @@ class GboardCloneImeService : InputMethodService() {
                     item == "▤" -> pasteClipboard()
                     item == "☻" -> toggleEmojiPanel()
                     item == "🎙" -> startVoiceDictation()
+                    item == "✨" -> toggleAiPanel()
                     item.startsWith("GLIDE:") -> commitGlide(item.removePrefix("GLIDE:"))
                 }
             },
@@ -340,7 +348,146 @@ class GboardCloneImeService : InputMethodService() {
         refreshSuggestions()
     }
 
-    private fun toggleEmojiPanel(){val panel=emojiPanel?:return;panel.visibility=if(panel.visibility==View.VISIBLE)View.GONE else View.VISIBLE;board?.visibility=if(panel.visibility==View.VISIBLE)View.GONE else View.VISIBLE}
+    private fun toggleEmojiPanel(){closeAiPanel();val panel=emojiPanel?:return;panel.visibility=if(panel.visibility==View.VISIBLE)View.GONE else View.VISIBLE;board?.visibility=if(panel.visibility==View.VISIBLE)View.GONE else View.VISIBLE}
+
+    private fun clipboardText(): String {
+        val manager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        return runCatching {
+            val clip = manager.primaryClip
+            if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(this).toString() else ""
+        }.getOrDefault("").trim()
+    }
+
+    private fun toggleAiPanel() {
+        if (passwordField || incognitoField) {
+            Toast.makeText(this, "AI tools are disabled in private and password fields.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (aiPanel != null) { closeAiPanel(); return }
+        val root = inputRoot ?: return
+        board?.visibility = View.GONE
+        emojiPanel?.visibility = View.GONE
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setBackgroundColor(Color.rgb(24, 25, 31))
+        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        val title = TextView(this).apply {
+            text = "SURE KEY AI"
+            textSize = 16f
+            setTextColor(Color.rgb(255, 200, 87))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+        header.addView(title, LinearLayout.LayoutParams(0, dp(34), 1f))
+        header.addView(Button(this).apply {
+            text = "Close"; isAllCaps = false; setOnClickListener { closeAiPanel() }
+        }, LinearLayout.LayoutParams(dp(76), dp(36)))
+        panel.addView(header)
+
+        val source = TextView(this).apply {
+            text = clipboardText().ifBlank { currentInputConnection?.getTextBeforeCursor(500, 0)?.toString().orEmpty().trim() }
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setBackgroundColor(Color.rgb(42, 44, 53))
+            maxLines = 3
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        panel.addView(source, LinearLayout.LayoutParams(-1, dp(48)))
+
+        val status = TextView(this).apply {
+            text = "Choose text, then select an AI tool."
+            textSize = 11f
+            setTextColor(Color.LTGRAY)
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        panel.addView(status)
+
+        val result = TextView(this).apply {
+            text = "Your AI result will appear here."
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            setBackgroundColor(Color.rgb(35, 38, 46))
+            maxLines = 3
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        panel.addView(result, LinearLayout.LayoutParams(-1, dp(48)))
+        val insert = Button(this).apply {
+            text = "Insert result into chat"
+            isAllCaps = false
+            isEnabled = false
+            setOnClickListener {
+                val output = result.text?.toString().orEmpty().trim()
+                if (output.isNotBlank() && output != "Your AI result will appear here.") {
+                    composingBuffer.clear()
+                    currentInputConnection?.finishComposingText()
+                    currentInputConnection?.commitText(output, 1)
+                    closeAiPanel()
+                    refreshSuggestions()
+                }
+            }
+        }
+        panel.addView(insert, LinearLayout.LayoutParams(-1, dp(36)))
+
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun actionButton(label: String, onClick: () -> Unit) = Button(this).apply {
+            text = label; isAllCaps = false; textSize = 10f; setPadding(dp(1), 0, dp(1), 0)
+            setOnClickListener { onClick() }
+        }
+        actions.addView(actionButton("Clipboard") {
+            val copied = clipboardText()
+            if (copied.isBlank()) status.text = "Copy a message first, then tap Clipboard."
+            else { source.text = copied; status.text = "Copied message loaded." }
+        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        actions.addView(actionButton("Fix grammar") {
+            runAiRequest("grammar", source, status, result, insert)
+        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        actions.addView(actionButton("Suggest reply") {
+            runAiRequest("reply", source, status, result, insert)
+        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        panel.addView(actions)
+
+        root.addView(panel, FrameLayout.LayoutParams(-1, -1))
+        aiPanel = panel
+    }
+
+    private fun runAiRequest(
+        action: String,
+        source: TextView,
+        status: TextView,
+        result: TextView,
+        insert: Button
+    ) {
+        val text = source.text?.toString().orEmpty().trim()
+        if (text.isBlank()) {
+            status.text = if (action == "reply") "Copy the message you received, then tap Clipboard." else "Type some text first."
+            return
+        }
+        status.text = if (action == "grammar") "Checking grammar…" else "Writing a reply…"
+        insert.isEnabled = false
+        serviceScope.launch {
+            val response = runCatching { aiClient.generate(action, text) }
+            response.onSuccess {
+                result.text = it
+                status.text = "Ready. Review the result before inserting."
+                insert.isEnabled = true
+            }.onFailure {
+                status.text = it.message ?: "AI request failed. Please try again."
+            }
+        }
+    }
+
+    private fun closeAiPanel() {
+        aiPanel?.let { inputRoot?.removeView(it) }
+        aiPanel = null
+        board?.visibility = View.VISIBLE
+        emojiPanel?.visibility = View.GONE
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun commitGlide(word:String){if(passwordField||word.isBlank())return;val ic=currentInputConnection?:return;val before=ic.getTextBeforeCursor(1,0)?.toString().orEmpty();val prefix=if(before.lastOrNull()?.isLetterOrDigit()==true)" " else "";val committed=prefix+word+" ";lastGlidedText=committed;ic.commitText(committed,1);if(!incognitoField){suggestionProvider?.learnWord(word,lastCommittedWord);lastCommittedWord=word};composingBuffer.clear();currentSuggestions=listOf(word);board?.setSuggestions(currentSuggestions)}
     private fun startVoiceDictation(){if(passwordField || incognitoField)return;if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){VoicePermissionResult.callback={startVoiceDictation()};startActivity(Intent(this,VoicePermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));return};if(!android.speech.SpeechRecognizer.isRecognitionAvailable(this)){(getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker();return};voiceController?.stop();voiceController=VoiceDictationController(this,{text->currentInputConnection?.setComposingText(text,1)},{text->currentInputConnection?.commitText(text,1);refreshSuggestions()},{listening->board?.setListening(listening)});voiceController?.start()}
     private fun insertGif(item:GifItem){val editor=currentInputEditorInfo?:return;val ic=currentInputConnection?:return;val supported=EditorInfoCompat.getContentMimeTypes(editor).any{it=="image/gif"||it=="image/*"};if(!supported){Toast.makeText(this,"This app does not accept GIF images.",Toast.LENGTH_LONG).show();return};serviceScope.launch{val file=runCatching{GifRepository.HttpApi(BuildConfig.GIF_API_KEY).download(this@GboardCloneImeService,item)}.getOrNull()?:return@launch;val uri=FileProvider.getUriForFile(this@GboardCloneImeService,"$packageName.fileprovider",file);val info=InputContentInfoCompat(uri,android.content.ClipDescription(item.title.ifBlank{"GIF"},arrayOf("image/gif")),null);InputConnectionCompat.commitContent(ic,editor,info,InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,null)}}

@@ -16,6 +16,8 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         buildConfigField("String", "GIF_API_KEY", "\"\"")
+        buildConfigField("String", "SUPABASE_URL", "\"https://vqdchidrwbfumprwoljz.supabase.co\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_i8qx_qHb4MVD9gFZtWyf2w_L6XnBOX1\"")
     }
 
     compileOptions {

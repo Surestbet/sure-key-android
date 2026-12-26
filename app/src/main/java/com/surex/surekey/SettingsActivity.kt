@@ -181,7 +181,7 @@ class SettingsActivity : Activity() {
             }
         })
         section("FEATURES & PRIVACY")
-        wrap.addView(text("• Nigerian Pidgin suggestions\n• Emoji panel and clipboard history\n• Spelling suggestions (device spell checker)\n• Voice typing (device speech service)\n• Custom keyboard colours and shapes\n\nPrivacy: SURE KEY does not send typed text to a server. Spelling suggestions use the Android spell-checking service when available.", 14f, 0xFFB8C2D1.toInt()))
+        wrap.addView(text("• Nigerian Pidgin suggestions\n• Emoji panel and clipboard history\n• Spelling suggestions (device spell checker)\n• Voice typing (device speech service)\n• Custom keyboard colours and shapes\n\nPrivacy: SURE KEY does not send text while you type. When you tap Fix grammar or Suggest reply, only the text shown in the AI panel is sent securely through Supabase to OpenAI. AI requests are limited. Do not use AI tools for passwords or private information.", 14f, 0xFFB8C2D1.toInt()))
         setContentView(ScrollView(this).apply { addView(wrap) })
     }
 }
