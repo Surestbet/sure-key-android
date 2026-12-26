@@ -73,7 +73,7 @@ class TrieDictionary {
 
         // Prefix completions are cheap and generally more reliable. Run the
         // slower fuzzy search only when the prefix does not fill the bar.
-        if (maxCost > 0.0 && scored.size < maxResults) {
+        if (input.length >= 4 && maxCost > 0.0 && scored.size < maxResults) {
             val initialRow = DoubleArray(input.length + 1) { it * QwertyKeyMap.INDEL_COST }
             val visitedNodes = intArrayOf(0)
             for ((ch, child) in root.children) {
@@ -88,7 +88,7 @@ class TrieDictionary {
                     scored = scored,
                     visitedNodes = visitedNodes
                 )
-                if (visitedNodes[0] >= 12000) break
+                if (visitedNodes[0] >= 3000) break
             }
         }
 
@@ -114,7 +114,7 @@ class TrieDictionary {
             out[word] = maxOf(out[word] ?: Double.NEGATIVE_INFINITY, score + 12.0)
         }
         if (depthLeft == 0) return
-        node.children.values.forEach { collectPrefixWords(it, depthLeft - 1, inputLength, out) }
+        for (child in node.children.values) {\n            if (out.size >= 60) break\n            collectPrefixWords(child, depthLeft - 1, inputLength, out)\n        }
     }
 
     private fun searchFuzzy(
@@ -128,7 +128,7 @@ class TrieDictionary {
         scored: MutableMap<String, Double>,
         visitedNodes: IntArray
     ) {
-        if (++visitedNodes[0] > 12000) return
+        if (++visitedNodes[0] > 3000) return
         val cols = target.length + 1
         val currentRow = DoubleArray(cols)
         currentRow[0] = prevRow[0] + QwertyKeyMap.INDEL_COST
@@ -157,7 +157,7 @@ class TrieDictionary {
             scored[word] = maxOf(scored[word] ?: Double.NEGATIVE_INFINITY, score)
         }
 
-        if (rowMin <= maxCost && visitedNodes[0] < 12000) {
+        if (rowMin <= maxCost && visitedNodes[0] < 3000) {
             for ((nextChar, child) in node.children) {
                 searchFuzzy(
                     node = child,
