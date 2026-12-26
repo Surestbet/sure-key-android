@@ -33,7 +33,6 @@ class GboardCloneImeService : InputMethodService() {
     private var board: GboardCloneKeyboardView? = null
     private var inputRoot: FrameLayout? = null
     private var aiPanel: View? = null
-    private val aiClient by lazy { SureKeyAiClient(applicationContext) }
     private var suggestionProvider: TrieSuggestionProvider? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val composingBuffer = StringBuilder()
