@@ -193,7 +193,9 @@ class GboardCloneImeService : InputMethodService() {
         }
         if (value.length == 1 && (value[0].isLetter() || value[0] == '\'')) {
             composingBuffer.append(value)
-            ic.setComposingText(composingBuffer.toString(), 1)
+            // Commit each key immediately instead of replacing the whole composing word.
+            // This keeps the editor update small and responsive during rapid typing.
+            ic.commitText(value, 1)
             lastLetterTime = SystemClock.uptimeMillis()
             refreshSuggestions()
             return
@@ -214,7 +216,13 @@ class GboardCloneImeService : InputMethodService() {
             provider.pickAutoCommit(typed, currentSuggestions) else null
         val wordToCommit = correction ?: typed
         if (typed.isNotEmpty()) {
-            ic.commitText(wordToCommit + separator, 1)
+            // Letters were already committed one by one. Replace them only when
+            // an actual correction is needed, then append the separator once.
+            if (wordToCommit != typed) {
+                ic.deleteSurroundingText(typed.length, 0)
+                ic.commitText(wordToCommit, 1)
+            }
+            if (separator.isNotEmpty()) ic.commitText(separator, 1)
             if (!incognitoField) {
                 provider?.learnWord(wordToCommit, lastCommittedWord)
                 lastCommittedWord = wordToCommit
@@ -255,6 +263,9 @@ class GboardCloneImeService : InputMethodService() {
     private fun applySuggestion(selected: String) {
         if (passwordField) return
         val ic = currentInputConnection ?: return
+        // Replace the already-committed word with the selected suggestion.
+        val typedLength = composingBuffer.length
+        if (typedLength > 0) ic.deleteSurroundingText(typedLength, 0)
         ic.commitText("$selected ", 1)
         if (!incognitoField) {
             suggestionProvider?.learnWord(selected, lastCommittedWord)
@@ -306,13 +317,12 @@ class GboardCloneImeService : InputMethodService() {
         }
 
         if (composingBuffer.isNotEmpty()) {
+            val removeCount = if (whole) composingBuffer.length else 1
             if (whole) composingBuffer.clear()
             else composingBuffer.deleteCharAt(composingBuffer.lastIndex)
-            if (composingBuffer.isNotEmpty()) ic.setComposingText(composingBuffer.toString(), 1)
-            else {
-                ic.setComposingText("", 1)
-                ic.finishComposingText()
-            }
+            // The word is committed incrementally, so backspace edits the editor
+            // directly instead of retransmitting the entire composing buffer.
+            ic.deleteSurroundingText(removeCount, 0)
         } else if (!whole && lastGlidedText != null) {
             val count = lastGlidedText!!.length
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
@@ -345,7 +355,6 @@ class GboardCloneImeService : InputMethodService() {
         val ic = currentInputConnection ?: return
         // End composing before moving the editor selection; otherwise the next
         // composing update can pull the cursor back to the old word.
-        ic.finishComposingText()
         composingBuffer.clear()
         lastGlidedText = null
         val code = if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
