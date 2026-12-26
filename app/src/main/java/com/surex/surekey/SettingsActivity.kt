@@ -16,7 +16,7 @@ import android.widget.*
 class SettingsActivity : Activity() {
     private fun isSureKeyEnabled(): Boolean {
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_INPUT_METHODS) ?: return false
-        val imeId = "$packageName/${SureKeyService::class.java.name}"
+        val imeId = "$packageName/${GboardCloneImeService::class.java.name}"
         return enabled.split(":").any { it.equals(imeId, ignoreCase = true) }
     }
 

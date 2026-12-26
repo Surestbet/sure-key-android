@@ -162,6 +162,10 @@ class GboardCloneImeService : InputMethodService() {
         incognitoField = ((attribute?.imeOptions ?: 0) and
             EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
 
+        if (passwordField || incognitoField) {
+            if (clipboardPanel != null) closeClipboardPanel()
+            if (aiPanel != null) closeAiPanel()
+        }
         board?.setSuggestions(emptyList())
         board?.mode = if (
             cls == InputType.TYPE_CLASS_NUMBER ||
@@ -212,7 +216,9 @@ class GboardCloneImeService : InputMethodService() {
         val ic = currentInputConnection ?: return
         val typed = composingBuffer.toString()
         val provider = suggestionProvider
-        val correction = if (typed.isNotBlank() && provider != null)
+        val correctionEnabled = getSharedPreferences("surekey", Context.MODE_PRIVATE)
+            .getBoolean("correction_enabled", true)
+        val correction = if (correctionEnabled && typed.isNotBlank() && provider != null)
             provider.pickAutoCommit(typed, currentSuggestions) else null
         val wordToCommit = correction ?: typed
         if (typed.isNotEmpty()) {
@@ -255,7 +261,9 @@ class GboardCloneImeService : InputMethodService() {
             if (request == suggestionRequest && board === view && !passwordField) {
                 currentSuggestions = results
                 view.setSuggestions(results)
-                view.setAutoCorrectActive(provider.pickAutoCommit(typed, results) != null)
+                val correctionEnabled = getSharedPreferences("surekey", Context.MODE_PRIVATE)
+                    .getBoolean("correction_enabled", true)
+                view.setAutoCorrectActive(correctionEnabled && provider.pickAutoCommit(typed, results) != null)
             }
         }
     }
@@ -399,6 +407,12 @@ class GboardCloneImeService : InputMethodService() {
 
     private fun toggleClipboardPanel() {
         if (clipboardPanel != null) { closeClipboardPanel(); return }
+        if (passwordField || incognitoField) {
+            Toast.makeText(this, "Clipboard history is disabled in private and password fields.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        closeAiPanel()
+        emojiPanel?.visibility = View.GONE
         captureClipboard()
         val root = inputRoot ?: return
         board?.visibility = View.GONE
@@ -456,7 +470,7 @@ class GboardCloneImeService : InputMethodService() {
     }
 
     private fun pasteClipboardItem(value: String) {
-        if (passwordField) return
+        if (passwordField || incognitoField) return
         val ic = currentInputConnection ?: return
         ic.finishComposingText()
         composingBuffer.clear()
@@ -477,7 +491,18 @@ class GboardCloneImeService : InputMethodService() {
         clipboardHistory.firstOrNull()?.let(::pasteClipboardItem)
     }
 
-    private fun toggleEmojiPanel(){closeAiPanel();val panel=emojiPanel?:return;panel.visibility=if(panel.visibility==View.VISIBLE)View.GONE else View.VISIBLE;board?.visibility=if(panel.visibility==View.VISIBLE)View.GONE else View.VISIBLE}
+    private fun toggleEmojiPanel() {
+        val panel = emojiPanel ?: return
+        if (panel.visibility == View.VISIBLE) {
+            panel.visibility = View.GONE
+            board?.visibility = View.VISIBLE
+            return
+        }
+        closeAiPanel()
+        if (clipboardPanel != null) closeClipboardPanel()
+        panel.visibility = View.VISIBLE
+        board?.visibility = View.GONE
+    }
 
     private fun clipboardText(): String {
         val manager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -493,6 +518,7 @@ class GboardCloneImeService : InputMethodService() {
             return
         }
         if (aiPanel != null) { closeAiPanel(); return }
+        if (clipboardPanel != null) closeClipboardPanel()
         val root = inputRoot ?: return
         board?.visibility = View.GONE
         emojiPanel?.visibility = View.GONE
