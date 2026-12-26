@@ -7,7 +7,7 @@ import org.json.JSONObject
 class KeyboardLayoutLoader(context: Context) {
     private val appContext = context.applicationContext
 
-    fun load(layoutId: String): List<List<KeySpec>>? {
+    fun load(layoutId: String, shifted: Boolean = false): List<List<KeySpec>>? {
         val safeId = layoutId.lowercase().takeIf { it == "qwerty" || it == "azerty" } ?: "qwerty"
         return runCatching {
             val source = appContext.assets.open("layouts/$safeId.json")
@@ -20,7 +20,8 @@ class KeyboardLayoutLoader(context: Context) {
                         for (i in 0 until row.length()) {
                             val item = row.getJSONObject(i)
                             val code = item.optString("code")
-                            val label = item.optString("label", code)
+                            val rawLabel = item.optString("label", code)
+                            val label = if (shifted && roleIsStandard(item.optString("role", "STANDARD"))) rawLabel.uppercase() else rawLabel
                             val alt = item.optString("alt").takeIf { it.isNotBlank() }
                             val weight = item.optDouble("weight", 1.0).toFloat().coerceIn(0.5f, 4f)
                             val role = item.optString("role", "STANDARD").uppercase()
@@ -43,7 +44,7 @@ class KeyboardLayoutLoader(context: Context) {
         }.getOrNull()
     }
 
-    private fun accentsFor(code: String): List<String> = when (code.lowercase()) {
+    private fun roleIsStandard(role: String): Boolean = role.equals("STANDARD", ignoreCase = true)\n\n    private fun accentsFor(code: String): List<String> = when (code.lowercase()) {
         "e" -> listOf("è", "é", "ê", "ë")
         "a" -> listOf("à", "á", "â", "ä", "æ")
         "i" -> listOf("ì", "í", "î", "ï")
