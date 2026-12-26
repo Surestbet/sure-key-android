@@ -49,19 +49,23 @@ object OfflineWritingAssistant {
         withContext(Dispatchers.Default) {
             val trimmed = text.trim()
             if (trimmed.isEmpty()) return@withContext ""
-            val corrected = Regex("[A-Za-z']+|[^A-Za-z']+").findAll(trimmed).joinToString("") { match ->
+            val matches = Regex("[A-Za-z']+|[^A-Za-z']+").findAll(trimmed)
+            val pieces = ArrayList<String>(matches.count())
+            for (match in matches) {
                 val token = match.value
-                if (!token.firstOrNull().let { it?.isLetter() == true }) token
-                else {
+                if (token.firstOrNull()?.isLetter() != true) {
+                    pieces.add(token)
+                } else {
                     val lower = token.lowercase()
                     val known = commonCorrections[lower]
                     val spelling = known ?: if (dictionary != null && lower.length >= 4) {
                         val candidates = dictionary.suggest(lower, null, 1)
                         dictionary.pickAutoCommit(lower, candidates)
                     } else null
-                    preserveCase(token, spelling ?: token)
+                    pieces.add(preserveCase(token, spelling ?: token))
                 }
             }
+            val corrected = pieces.joinToString("")
             improvePunctuation(corrected)
         }
 
