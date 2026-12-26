@@ -31,6 +31,7 @@ class GboardCloneKeyboardView(ctx:Context,
  private data class Hit(val key:KeySpec,val rect:RectF)
  private val hits= mutableListOf<Hit>()
  private val pointers=mutableMapOf<Int,Hit>()
+ private val layoutLoader by lazy { KeyboardLayoutLoader(context) }
  private val p=Paint(Paint.ANTI_ALIAS_FLAG)
  private val handler=Handler(Looper.getMainLooper())
  private var activeLong:Hit?=null
@@ -68,7 +69,8 @@ class GboardCloneKeyboardView(ctx:Context,
   drawToolbar(c,pad,top)
   val rowH=min(dp(48f),(height-top-dp(42f)-dp(40f))/4f)
   var y=top+dp(8f)
-  KeyboardLayouts.rows(mode,shifted||capsLocked,layoutSet).forEachIndexed{i,row->
+  val configuredRows = if (mode == KeyboardMode.LETTERS) layoutLoader.load(layoutSet) ?: KeyboardLayouts.rows(mode, shifted||capsLocked, layoutSet) else KeyboardLayouts.rows(mode, shifted||capsLocked, layoutSet)
+  configuredRows.forEachIndexed{i,row->
    val inset=if(i==1&&mode!=KeyboardMode.NUMERIC)dp(12f) else 0f
    drawRow(c,row,y,rowH,pad+inset,width-pad-inset,gap);y+=rowH+dp(8f)
   }
@@ -164,7 +166,7 @@ class GboardCloneKeyboardView(ctx:Context,
    else->{commit(k.value);if(shifted&&!capsLocked)shifted=false}
   };invalidate()
  }
- private fun longOptions(hit:Hit):List<String> = hit.key.accents.ifEmpty { listOfNotNull(hit.key.hint) }
+ private fun longOptions(hit:Hit):List<String> = (listOfNotNull(hit.key.hint) + hit.key.accents).distinct()
  private fun showAccents(){
   val h=activeLong?:return;val options=longOptions(h);if(options.isEmpty())return
   val v=object:View(context){val q=Paint(3);override fun onDraw(c:Canvas){q.color=modifier;c.drawRoundRect(0f,0f,width.toFloat(),height.toFloat(),dp(8f),dp(8f),q);q.color=fg;q.textSize=dp(20f);q.textAlign=Paint.Align.CENTER;options.forEachIndexed{i,s->c.drawText(s,(i+.5f)*this.width/options.size,height*.65f,q)}}}

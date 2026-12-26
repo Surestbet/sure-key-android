@@ -1,0 +1,56 @@
+package com.surex.surekey
+
+import android.content.Context
+import org.json.JSONObject
+
+/** Loads editable key rows from assets/layouts/<layoutId>.json. */
+class KeyboardLayoutLoader(context: Context) {
+    private val appContext = context.applicationContext
+
+    fun load(layoutId: String): List<List<KeySpec>>? {
+        val safeId = layoutId.lowercase().takeIf { it == "qwerty" || it == "azerty" } ?: "qwerty"
+        return runCatching {
+            val source = appContext.assets.open("layouts/$safeId.json")
+                .bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val rows = JSONObject(source).getJSONArray("rows")
+            buildList {
+                for (r in 0 until rows.length()) {
+                    val row = rows.getJSONArray(r)
+                    val keys = buildList {
+                        for (i in 0 until row.length()) {
+                            val item = row.getJSONObject(i)
+                            val code = item.optString("code")
+                            val label = item.optString("label", code)
+                            val alt = item.optString("alt").takeIf { it.isNotBlank() }
+                            val weight = item.optDouble("weight", 1.0).toFloat().coerceIn(0.5f, 4f)
+                            val role = item.optString("role", "STANDARD").uppercase()
+                            val kind = when (role) {
+                                "MODIFIER", "SHIFT", "DELETE" -> KeyKind.MODIFIER
+                                "NUMBER" -> KeyKind.NUMBER
+                                else -> KeyKind.LETTER
+                            }
+                            val value = when (role) {
+                                "SHIFT" -> "⇧"
+                                "DELETE" -> "⌫"
+                                else -> code.ifBlank { label }
+                            }
+                            if (label.isNotBlank()) add(KeySpec(label, value, kind, weight, alt, accentsFor(code)))
+                        }
+                    }
+                    if (keys.isNotEmpty()) add(keys)
+                }
+            }.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+    }
+
+    private fun accentsFor(code: String): List<String> = when (code.lowercase()) {
+        "e" -> listOf("è", "é", "ê", "ë")
+        "a" -> listOf("à", "á", "â", "ä", "æ")
+        "i" -> listOf("ì", "í", "î", "ï")
+        "o" -> listOf("ò", "ó", "ô", "ö", "œ")
+        "u" -> listOf("ù", "ú", "û", "ü")
+        "n" -> listOf("ñ")
+        "c" -> listOf("ç")
+        else -> emptyList()
+    }
+}

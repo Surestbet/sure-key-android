@@ -1,0 +1,207 @@
+{
+  "id": "azerty",
+  "rows": [
+    [
+      {
+        "code": "a",
+        "label": "a",
+        "alt": "1",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "z",
+        "label": "z",
+        "alt": "2",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "e",
+        "label": "e",
+        "alt": "3",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "r",
+        "label": "r",
+        "alt": "4",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "t",
+        "label": "t",
+        "alt": "5",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "y",
+        "label": "y",
+        "alt": "6",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "u",
+        "label": "u",
+        "alt": "7",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "i",
+        "label": "i",
+        "alt": "8",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "o",
+        "label": "o",
+        "alt": "9",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "p",
+        "label": "p",
+        "alt": "0",
+        "weight": 1,
+        "role": "STANDARD"
+      }
+    ],
+    [
+      {
+        "code": "q",
+        "label": "q",
+        "alt": "@",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "s",
+        "label": "s",
+        "alt": "#",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "d",
+        "label": "d",
+        "alt": "₦",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "f",
+        "label": "f",
+        "alt": "_",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "g",
+        "label": "g",
+        "alt": "&",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "h",
+        "label": "h",
+        "alt": "-",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "j",
+        "label": "j",
+        "alt": "+",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "k",
+        "label": "k",
+        "alt": "(",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "l",
+        "label": "l",
+        "alt": ")",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "m",
+        "label": "m",
+        "alt": "=",
+        "weight": 1,
+        "role": "STANDARD"
+      }
+    ],
+    [
+      {
+        "code": "shift",
+        "label": "⇧",
+        "alt": "",
+        "weight": 1.5,
+        "role": "SHIFT"
+      },
+      {
+        "code": "w",
+        "label": "w",
+        "alt": "*",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "x",
+        "label": "x",
+        "alt": "\"",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "c",
+        "label": "c",
+        "alt": "'",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "v",
+        "label": "v",
+        "alt": ":",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "b",
+        "label": "b",
+        "alt": ";",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "n",
+        "label": "n",
+        "alt": "!",
+        "weight": 1,
+        "role": "STANDARD"
+      },
+      {
+        "code": "delete",
+        "label": "⌫",
+        "alt": "",
+        "weight": 1.5,
+        "role": "DELETE"
+      }
+    ]
+  ]
+}
