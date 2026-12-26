@@ -114,7 +114,10 @@ class TrieDictionary {
             out[word] = maxOf(out[word] ?: Double.NEGATIVE_INFINITY, score + 12.0)
         }
         if (depthLeft == 0) return
-        for (child in node.children.values) {\n            if (out.size >= 60) break\n            collectPrefixWords(child, depthLeft - 1, inputLength, out)\n        }
+        for (child in node.children.values) {
+            if (out.size >= 60) break
+            collectPrefixWords(child, depthLeft - 1, inputLength, out)
+        }
     }
 
     private fun searchFuzzy(
@@ -170,7 +173,7 @@ class TrieDictionary {
                     scored = scored,
                     visitedNodes = visitedNodes
                 )
-                if (visitedNodes[0] >= 12000) break
+                if (visitedNodes[0] >= 3000) break
             }
         }
     }
