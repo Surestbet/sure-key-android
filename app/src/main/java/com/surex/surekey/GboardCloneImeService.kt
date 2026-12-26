@@ -375,7 +375,7 @@ class GboardCloneImeService : InputMethodService() {
         }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
         val title = TextView(this).apply {
-            text = "SURE KEY AI"
+            text = "SURE KEY OFFLINE ASSISTANT"
             textSize = 16f
             setTextColor(Color.rgb(255, 200, 87))
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -398,7 +398,7 @@ class GboardCloneImeService : InputMethodService() {
         panel.addView(source, LinearLayout.LayoutParams(-1, dp(48)))
 
         val status = TextView(this).apply {
-            text = "Choose text, then select an AI tool."
+            text = "Works on this phone. Your text stays private."
             textSize = 11f
             setTextColor(Color.LTGRAY)
             setPadding(dp(2), dp(2), dp(2), dp(2))
@@ -406,7 +406,7 @@ class GboardCloneImeService : InputMethodService() {
         panel.addView(status)
 
         val result = TextView(this).apply {
-            text = "Your AI result will appear here."
+            text = "Your result will appear here."
             textSize = 13f
             setTextColor(Color.WHITE)
             setPadding(dp(8), dp(5), dp(8), dp(5))
@@ -421,7 +421,7 @@ class GboardCloneImeService : InputMethodService() {
             isEnabled = false
             setOnClickListener {
                 val output = result.text?.toString().orEmpty().trim()
-                if (output.isNotBlank() && output != "Your AI result will appear here.") {
+                if (output.isNotBlank() && output != "Your result will appear here.") {
                     composingBuffer.clear()
                     currentInputConnection?.finishComposingText()
                     currentInputConnection?.commitText(output, 1)
@@ -466,16 +466,19 @@ class GboardCloneImeService : InputMethodService() {
             status.text = if (action == "reply") "Copy the message you received, then tap Clipboard." else "Type some text first."
             return
         }
-        status.text = if (action == "grammar") "Checking grammar…" else "Writing a reply…"
+        status.text = if (action == "grammar") "Checking offline grammar…" else "Preparing an offline reply…"
         insert.isEnabled = false
         serviceScope.launch {
-            val response = runCatching { aiClient.generate(action, text) }
+            val response = runCatching {
+                if (action == "grammar") OfflineWritingAssistant.fixGrammar(text, suggestionProvider)
+                else OfflineWritingAssistant.suggestReply(text)
+            }
             response.onSuccess {
                 result.text = it
-                status.text = "Ready. Review the result before inserting."
-                insert.isEnabled = true
+                status.text = "Ready. Processed on this phone; no text was sent online."
+                insert.isEnabled = it.isNotBlank()
             }.onFailure {
-                status.text = it.message ?: "AI request failed. Please try again."
+                status.text = it.message ?: "Offline writing assistant could not process this text."
             }
         }
     }
