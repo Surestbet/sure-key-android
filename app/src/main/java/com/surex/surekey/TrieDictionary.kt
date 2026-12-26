@@ -64,15 +64,18 @@ class TrieDictionary {
             input.length <= 5 -> 1.35
             else -> 2.35
         }
-
         val scored = HashMap<String, Double>()
-
-        findNode(input)?.let { prefixNode ->
-            collectPrefixWords(prefixNode, depthLeft = 6, inputLength = input.length, scored)
+        val prefixNode = findNode(input)
+        if (prefixNode != null) {
+            collectPrefixWords(prefixNode, depthLeft = 8, inputLength = input.length, scored)
+            if (prefixNode.word != null) scored[input] = 1_000_000.0
         }
 
-        if (maxCost > 0.0) {
+        // Prefix completions are cheap and generally more reliable. Run the
+        // slower fuzzy search only when the prefix does not fill the bar.
+        if (maxCost > 0.0 && scored.size < maxResults) {
             val initialRow = DoubleArray(input.length + 1) { it * QwertyKeyMap.INDEL_COST }
+            val visitedNodes = intArrayOf(0)
             for ((ch, child) in root.children) {
                 searchFuzzy(
                     node = child,
@@ -82,8 +85,10 @@ class TrieDictionary {
                     prevPrevRow = null,
                     prevRow = initialRow,
                     maxCost = maxCost,
-                    scored = scored
+                    scored = scored,
+                    visitedNodes = visitedNodes
                 )
+                if (visitedNodes[0] >= 12000) break
             }
         }
 
@@ -120,8 +125,10 @@ class TrieDictionary {
         prevPrevRow: DoubleArray?,
         prevRow: DoubleArray,
         maxCost: Double,
-        scored: MutableMap<String, Double>
+        scored: MutableMap<String, Double>,
+        visitedNodes: IntArray
     ) {
+        if (++visitedNodes[0] > 12000) return
         val cols = target.length + 1
         val currentRow = DoubleArray(cols)
         currentRow[0] = prevRow[0] + QwertyKeyMap.INDEL_COST
@@ -132,18 +139,12 @@ class TrieDictionary {
             val insertCost = currentRow[col - 1] + QwertyKeyMap.INDEL_COST
             val deleteCost = prevRow[col] + QwertyKeyMap.INDEL_COST
             val subCost = prevRow[col - 1] + QwertyKeyMap.substitutionCost(targetChar, ch)
-
             var best = min(insertCost, min(deleteCost, subCost))
 
-            if (prevPrevRow != null &&
-                prevChar != null &&
-                col > 1 &&
-                ch == target[col - 2] &&
-                prevChar == targetChar
-            ) {
+            if (prevPrevRow != null && prevChar != null && col > 1 &&
+                ch == target[col - 2] && prevChar == targetChar) {
                 best = min(best, prevPrevRow[col - 2] + QwertyKeyMap.TRANSPOSITION_COST)
             }
-
             currentRow[col] = best
             if (best < rowMin) rowMin = best
         }
@@ -156,7 +157,7 @@ class TrieDictionary {
             scored[word] = maxOf(scored[word] ?: Double.NEGATIVE_INFINITY, score)
         }
 
-        if (rowMin <= maxCost) {
+        if (rowMin <= maxCost && visitedNodes[0] < 12000) {
             for ((nextChar, child) in node.children) {
                 searchFuzzy(
                     node = child,
@@ -166,8 +167,10 @@ class TrieDictionary {
                     prevPrevRow = prevRow,
                     prevRow = currentRow,
                     maxCost = maxCost,
-                    scored = scored
+                    scored = scored,
+                    visitedNodes = visitedNodes
                 )
+                if (visitedNodes[0] >= 12000) break
             }
         }
     }

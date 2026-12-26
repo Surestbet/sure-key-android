@@ -54,12 +54,12 @@ object KeyboardLayouts {
     }
 
     fun bottomRow(mode: KeyboardMode, language: String, enterLabel: String): List<KeySpec> = listOf(
-        KeySpec(if (mode == KeyboardMode.LETTERS) "?123" else if (mode == KeyboardMode.SYMBOLS) "=\\<" else "ABC", kind = KeyKind.MODIFIER, weight = 1.5f),
-        KeySpec(",", kind = KeyKind.MODIFIER),
-        KeySpec("🌐", kind = KeyKind.MODIFIER),
-        KeySpec(language, kind = KeyKind.SPACE, weight = 4f),
-        KeySpec(".", kind = KeyKind.MODIFIER),
-        KeySpec(enterLabel, kind = KeyKind.ACTION, weight = 1.5f)
+        KeySpec(if (mode == KeyboardMode.LETTERS) "?123" else if (mode == KeyboardMode.SYMBOLS) "=\\<" else "ABC", kind = KeyKind.MODIFIER, weight = 1.25f),
+        KeySpec(",", kind = KeyKind.MODIFIER, weight = 0.8f),
+        KeySpec("🌐", kind = KeyKind.MODIFIER, weight = 0.8f),
+        KeySpec(language, kind = KeyKind.SPACE, weight = 3.3f),
+        KeySpec(".", kind = KeyKind.MODIFIER, weight = 0.8f),
+        KeySpec(enterLabel, kind = KeyKind.ACTION, weight = 1.25f)
     )
 
     private fun letter(c: Char, shift: Boolean, hint: String? = null): KeySpec {

@@ -68,7 +68,26 @@ class TrieSuggestionProvider(
     fun pickAutoCommit(typedWord: String, candidates: List<String>): String? {
         if (typedWord.length < 2 || candidates.isEmpty()) return null
         if (dictionary.containsExact(typedWord)) return null
-        return candidates.first()
+        val best = candidates.first()
+        return best.takeIf { editDistance(typedWord.lowercase(), it.lowercase()) <= 1 }
+    }
+
+    private fun editDistance(a: String, b: String): Int {
+        if (kotlin.math.abs(a.length - b.length) > 1) return 2
+        var previous = IntArray(b.length + 1) { it }
+        for (i in a.indices) {
+            val current = IntArray(b.length + 1)
+            current[0] = i + 1
+            for (j in b.indices) {
+                current[j + 1] = minOf(
+                    current[j] + 1,
+                    previous[j + 1] + 1,
+                    previous[j] + if (a[i] == b[j]) 0 else 1
+                )
+            }
+            previous = current
+        }
+        return previous[b.length]
     }
 
     companion object {

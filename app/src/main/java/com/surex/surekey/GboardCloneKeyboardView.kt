@@ -107,7 +107,8 @@ class GboardCloneKeyboardView(ctx:Context,
  }
  private fun drawBottom(c:Canvas,y:Float,bottom:Float,pad:Float,gap:Float){
   val row=KeyboardLayouts.bottomRow(mode,language,enterLabel);val total=row.sumOf{it.weight.toDouble()}.toFloat();val available=width-2*pad-gap*(row.size-1);var x=pad
-  row.forEach{k->val w=available*k.weight/total;drawKey(c,k,RectF(x,y,x+w,bottom));x+=w+gap}
+  val keyTop=max(y,bottom-dp(40f))
+  row.forEach{k->val w=available*k.weight/total;drawKey(c,k,RectF(x,keyTop,x+w,bottom));x+=w+gap}
  }
  private fun drawKey(c:Canvas,k:KeySpec,r:RectF){
   p.color=when(k.kind){KeyKind.ACTION->accent;KeyKind.MODIFIER->modifier;else->normal}
