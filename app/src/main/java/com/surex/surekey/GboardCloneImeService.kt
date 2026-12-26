@@ -17,6 +17,7 @@ import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodSubtype
 import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,9 @@ class GboardCloneImeService : InputMethodService() {
     private var currentSuggestions: List<String> = emptyList()
     private var lastLetterTime = 0L
     private var passwordField = false
+    private var incognitoField = false
+    private var currentLayoutSet = "qwerty"
+    private var currentLocaleTag = "en-NG"
     private var suggestionRequest = 0
     private var emojiPanel: EmojiGifPanelView? = null
     private var voiceController: VoiceDictationController? = null
@@ -41,6 +45,7 @@ class GboardCloneImeService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        applyCurrentSubtype()
         serviceScope.launch {
             val provider = withContext(Dispatchers.IO) {
                 TrieSuggestionProvider.fromAsset(applicationContext, "words_en.txt")
@@ -81,12 +86,37 @@ class GboardCloneImeService : InputMethodService() {
             it.showKeyBorders = prefs.getBoolean("show_key_borders", true)
             it.accent = try { Color.parseColor(prefs.getString("accent_color", "#6750A4")) }
             catch (_: Exception) { Color.rgb(103, 80, 164) }
-            it.language = prefs.getString("keyboard_language", "EN") ?: "EN"
+            it.language = if (currentLocaleTag.startsWith("fr", true)) "FR" else "EN"
+            it.layoutSet = currentLayoutSet
         }
         root.addView(keyboard, FrameLayout.LayoutParams(-1,-1))
         emojiPanel=EmojiGifPanelView(this,onEmojiSelected={emoji->currentInputConnection?.commitText(emoji,1)},onGifSelected={item->insertGif(item)},onClose={emojiPanel?.visibility=View.GONE;board?.visibility=View.VISIBLE},gifRepository=GifRepository.HttpApi(BuildConfig.GIF_API_KEY)).apply{visibility=View.GONE}
         root.addView(emojiPanel,FrameLayout.LayoutParams(-1,-1))
         return root
+    }
+
+
+    override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
+        super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        applySubtype(newSubtype)
+        board?.layoutSet = currentLayoutSet
+        board?.language = if (currentLocaleTag.startsWith("fr", true)) "FR" else "EN"
+        board?.invalidate()
+        refreshSuggestions()
+    }
+
+    private fun applyCurrentSubtype() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        applySubtype(imm.currentInputMethodSubtype)
+    }
+
+    private fun applySubtype(subtype: InputMethodSubtype?) {
+        if (subtype == null) return
+        val extras = subtype.extraValue.orEmpty().split(',')
+        currentLayoutSet = extras.firstOrNull { it.startsWith("KeyboardLayoutSet=") }
+            ?.substringAfter('=')?.takeIf { it.isNotBlank() } ?: "qwerty"
+        currentLocaleTag = subtype.languageTag.takeIf { it.isNotBlank() }
+            ?: subtype.locale.takeIf { it.isNotBlank() } ?: "en-NG"
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
@@ -103,13 +133,22 @@ class GboardCloneImeService : InputMethodService() {
         passwordField =
             (cls == InputType.TYPE_CLASS_TEXT && (
                 variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
             )) ||
             (cls == InputType.TYPE_CLASS_NUMBER &&
                 variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+        incognitoField = ((attribute?.imeOptions ?: 0) and
+            EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
 
         board?.setSuggestions(emptyList())
-        board?.mode = if (cls == InputType.TYPE_CLASS_NUMBER && !passwordField) KeyboardMode.NUMERIC else KeyboardMode.LETTERS
+        board?.mode = if (
+            cls == InputType.TYPE_CLASS_NUMBER ||
+            cls == InputType.TYPE_CLASS_PHONE ||
+            cls == InputType.TYPE_CLASS_DATETIME
+        ) KeyboardMode.NUMERIC else KeyboardMode.LETTERS
+        board?.layoutSet = currentLayoutSet
+        board?.language = if (currentLocaleTag.startsWith("fr", true)) "FR" else "EN"
         val action = attribute?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
         board?.enterLabel = when (action) {
             EditorInfo.IME_ACTION_SEARCH -> "⌕"
@@ -155,8 +194,10 @@ class GboardCloneImeService : InputMethodService() {
         val wordToCommit = correction ?: typed
         if (typed.isNotEmpty()) {
             ic.commitText(wordToCommit + separator, 1)
-            provider?.learnWord(wordToCommit, lastCommittedWord)
-            lastCommittedWord = wordToCommit
+            if (!incognitoField) {
+                provider?.learnWord(wordToCommit, lastCommittedWord)
+                lastCommittedWord = wordToCommit
+            }
         } else if (separator.isNotEmpty()) {
             ic.commitText(separator, 1)
         }
@@ -191,8 +232,10 @@ class GboardCloneImeService : InputMethodService() {
         if (passwordField) return
         val ic = currentInputConnection ?: return
         ic.commitText("$selected ", 1)
-        suggestionProvider?.learnWord(selected, lastCommittedWord)
-        lastCommittedWord = selected
+        if (!incognitoField) {
+            suggestionProvider?.learnWord(selected, lastCommittedWord)
+            lastCommittedWord = selected
+        }
         composingBuffer.clear()
         currentSuggestions = emptyList()
         board?.setSuggestions(emptyList())
@@ -269,8 +312,8 @@ class GboardCloneImeService : InputMethodService() {
     }
 
     private fun toggleEmojiPanel(){val panel=emojiPanel?:return;panel.visibility=if(panel.visibility==View.VISIBLE)View.GONE else View.VISIBLE;board?.visibility=if(panel.visibility==View.VISIBLE)View.GONE else View.VISIBLE}
-    private fun commitGlide(word:String){if(passwordField||word.isBlank())return;val ic=currentInputConnection?:return;val before=ic.getTextBeforeCursor(1,0)?.toString().orEmpty();val prefix=if(before.lastOrNull()?.isLetterOrDigit()==true)" " else "";val committed=prefix+word+" ";lastGlidedText=committed;ic.commitText(committed,1);suggestionProvider?.learnWord(word,lastCommittedWord);lastCommittedWord=word;composingBuffer.clear();currentSuggestions=listOf(word);board?.setSuggestions(currentSuggestions)}
-    private fun startVoiceDictation(){if(passwordField)return;if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){VoicePermissionResult.callback={startVoiceDictation()};startActivity(Intent(this,VoicePermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));return};if(!android.speech.SpeechRecognizer.isRecognitionAvailable(this)){(getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker();return};voiceController?.stop();voiceController=VoiceDictationController(this,{text->currentInputConnection?.setComposingText(text,1)},{text->currentInputConnection?.commitText(text,1);refreshSuggestions()},{listening->board?.setListening(listening)});voiceController?.start()}
+    private fun commitGlide(word:String){if(passwordField||word.isBlank())return;val ic=currentInputConnection?:return;val before=ic.getTextBeforeCursor(1,0)?.toString().orEmpty();val prefix=if(before.lastOrNull()?.isLetterOrDigit()==true)" " else "";val committed=prefix+word+" ";lastGlidedText=committed;ic.commitText(committed,1);if(!incognitoField){suggestionProvider?.learnWord(word,lastCommittedWord);lastCommittedWord=word};composingBuffer.clear();currentSuggestions=listOf(word);board?.setSuggestions(currentSuggestions)}
+    private fun startVoiceDictation(){if(passwordField || incognitoField)return;if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){VoicePermissionResult.callback={startVoiceDictation()};startActivity(Intent(this,VoicePermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));return};if(!android.speech.SpeechRecognizer.isRecognitionAvailable(this)){(getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker();return};voiceController?.stop();voiceController=VoiceDictationController(this,{text->currentInputConnection?.setComposingText(text,1)},{text->currentInputConnection?.commitText(text,1);refreshSuggestions()},{listening->board?.setListening(listening)});voiceController?.start()}
     private fun insertGif(item:GifItem){val editor=currentInputEditorInfo?:return;val ic=currentInputConnection?:return;val supported=EditorInfoCompat.getContentMimeTypes(editor).any{it=="image/gif"||it=="image/*"};if(!supported){Toast.makeText(this,"This app does not accept GIF images.",Toast.LENGTH_LONG).show();return};serviceScope.launch{val file=runCatching{GifRepository.HttpApi(BuildConfig.GIF_API_KEY).download(this@GboardCloneImeService,item)}.getOrNull()?:return@launch;val uri=FileProvider.getUriForFile(this@GboardCloneImeService,"$packageName.fileprovider",file);val info=InputContentInfoCompat(uri,android.content.ClipDescription(item.title.ifBlank{"GIF"},arrayOf("image/gif")),null);InputConnectionCompat.commitContent(ic,editor,info,InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,null)}}
 
     override fun onFinishInputView(finishingInput:Boolean){voiceController?.stop();super.onFinishInputView(finishingInput)}

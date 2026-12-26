@@ -13,7 +13,7 @@ enum class KeyKind { LETTER, MODIFIER, ACTION, SPACE, TOOLBAR, NUMBER }
 enum class KeyboardMode { LETTERS, SYMBOLS, EXTENDED_SYMBOLS, NUMERIC }
 
 object KeyboardLayouts {
-    fun rows(mode: KeyboardMode, shift: Boolean): List<List<KeySpec>> {
+    fun rows(mode: KeyboardMode, shift: Boolean, layoutSet: String = "qwerty"): List<List<KeySpec>> {
         return when (mode) {
             KeyboardMode.NUMERIC -> listOf(
                 listOf("1", "2", "3").map { KeySpec(it, kind = KeyKind.NUMBER) },
@@ -22,12 +22,16 @@ object KeyboardLayouts {
                 listOf(KeySpec("⌫", kind = KeyKind.MODIFIER), KeySpec("0", kind = KeyKind.NUMBER), KeySpec("↵", kind = KeyKind.ACTION))
             )
             KeyboardMode.LETTERS -> {
-                val first: List<KeySpec> = "qwertyuiop".mapIndexed { i, c ->
+                val isAzerty = layoutSet.equals("azerty", ignoreCase = true)
+                val firstLetters = if (isAzerty) "azertyuiop" else "qwertyuiop"
+                val secondLetters = if (isAzerty) "qsdfghjklm" else "asdfghjkl"
+                val thirdLetters = if (isAzerty) "wxcvbn" else "zxcvbnm"
+                val first: List<KeySpec> = firstLetters.mapIndexed { i, c ->
                     letter(c, shift, if (i == 9) "0" else (i + 1).toString())
                 }
-                val second: List<KeySpec> = "asdfghjkl".map { c -> letter(c, shift) }
+                val second: List<KeySpec> = secondLetters.map { c -> letter(c, shift) }
                 val third: List<KeySpec> = listOf(KeySpec("⇧", kind = KeyKind.MODIFIER, weight = 1.5f)) +
-                    "zxcvbnm".map { c -> letter(c, shift) } +
+                    thirdLetters.map { c -> letter(c, shift) } +
                     listOf(KeySpec("⌫", kind = KeyKind.MODIFIER, weight = 1.5f))
                 listOf(first, second, third)
             }

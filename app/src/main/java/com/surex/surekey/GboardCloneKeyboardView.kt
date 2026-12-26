@@ -23,7 +23,7 @@ class GboardCloneKeyboardView(ctx:Context,
  var showKeyBorders=true; set(v){field=v;invalidate()}
  var dark=true; set(v){field=v;invalidate()}
  var accent=Color.rgb(103,80,164); set(v){field=v;invalidate()}
- var language="EN"; var enterLabel="↵"
+ var language="EN"; var layoutSet="qwerty"; var enterLabel="↵"
  var suggestions: List<String> = emptyList()
     private set
  fun setSuggestions(value: List<String>) { suggestions = value.take(3); invalidate() }
@@ -68,7 +68,7 @@ class GboardCloneKeyboardView(ctx:Context,
   drawToolbar(c,pad,top)
   val rowH=min(dp(48f),(height-top-dp(42f)-dp(40f))/4f)
   var y=top+dp(8f)
-  KeyboardLayouts.rows(mode,shifted||capsLocked).forEachIndexed{i,row->
+  KeyboardLayouts.rows(mode,shifted||capsLocked,layoutSet).forEachIndexed{i,row->
    val inset=if(i==1&&mode!=KeyboardMode.NUMERIC)dp(12f) else 0f
    drawRow(c,row,y,rowH,pad+inset,width-pad-inset,gap);y+=rowH+dp(8f)
   }
